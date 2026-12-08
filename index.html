@@ -18,8 +18,8 @@
   <div class="app-shell" id="appShell" aria-busy="true">
     <header class="topbar">
       <div>
-        <p class="eyebrow">Личный календарь</p>
-        <h1>Планы и деньги</h1>
+        <h1 id="appHeaderTitle">Планы и деньги</h1>
+        <p class="header-subtitle" id="appHeaderSubtitle">Доброе утро, Маша</p>
       </div>
       <div class="avatar" aria-label="Профиль Маши">М</div>
     </header>
@@ -31,6 +31,18 @@
 
     <main>
       <section class="view is-active" id="calendarView" aria-labelledby="calendarHeading">
+        <section class="month-summary" aria-label="Итоги месяца">
+          <div class="month-summary-total">
+            <span>Свободно до конца месяца</span>
+            <strong id="monthFreeAmount">0 ₽</strong>
+          </div>
+          <div class="month-summary-grid">
+            <article><span>Поступления</span><strong id="monthIncomeAmount">+0 ₽</strong></article>
+            <article><span>Платежи</span><strong id="monthPaymentAmount">−0 ₽</strong></article>
+            <article><span>Расходы</span><strong id="monthExpenseAmount">−0 ₽</strong></article>
+          </div>
+        </section>
+
         <div class="month-toolbar">
           <button class="icon-button" id="previousMonth" type="button" aria-label="Предыдущий месяц">‹</button>
           <button class="month-label" id="calendarHeading" type="button" aria-label="Вернуться к текущей дате"></button>
@@ -52,13 +64,43 @@
         <section class="day-panel" aria-labelledby="selectedDayHeading">
           <div class="day-panel-heading">
             <div>
-              <p class="eyebrow">Записи на день</p>
-              <h2 id="selectedDayHeading"></h2>
+              <h2 id="selectedDayHeading">Ближайшие</h2>
             </div>
-            <button class="primary-button compact-button" id="addForDayButton" type="button">Добавить</button>
+            <button class="text-button" id="showAllEntriesButton" type="button">Все записи</button>
           </div>
           <div class="day-entry-list" id="dayEntryList"></div>
-          <p class="day-empty" id="dayEmpty">На этот день записей нет.</p>
+          <p class="day-empty" id="dayEmpty">В этом месяце записей нет.</p>
+          <button class="visually-hidden" id="addForDayButton" type="button" tabindex="-1">Добавить</button>
+        </section>
+      </section>
+
+      <section class="view" id="financeView" aria-labelledby="financeHeading">
+        <div class="section-heading finance-heading">
+          <div>
+            <h2 id="financeHeading">Финансы</h2>
+            <p class="header-subtitle" id="financeMonthLabel"></p>
+          </div>
+          <div class="money-avatar" aria-hidden="true">₽</div>
+        </div>
+
+        <div class="finance-account-strip" id="financeAccountStrip" aria-label="Счета"></div>
+
+        <section class="finance-panel" aria-labelledby="expenseChartHeading">
+          <div class="finance-panel-heading">
+            <h2 id="expenseChartHeading">Расходы по статьям</h2>
+            <span id="expenseChartTotal">0 ₽</span>
+          </div>
+          <div class="expense-chart" id="expenseChart"></div>
+          <p class="finance-empty is-hidden" id="expenseChartEmpty">В этом месяце расходов пока нет.</p>
+        </section>
+
+        <section class="payment-section" aria-labelledby="paymentCalendarHeading">
+          <div class="finance-panel-heading">
+            <h2 id="paymentCalendarHeading">Платёжный календарь</h2>
+            <span id="paymentCalendarMonth"></span>
+          </div>
+          <div class="payment-calendar-list" id="paymentCalendarList"></div>
+          <p class="finance-empty is-hidden" id="paymentCalendarEmpty">В этом месяце платежей и поступлений нет.</p>
         </section>
       </section>
 
@@ -117,7 +159,7 @@
 
     <nav class="bottom-nav" aria-label="Основная навигация">
       <button class="nav-item is-active" data-view="calendar" type="button"><span aria-hidden="true">▦</span>Календарь</button>
-      <button class="nav-item is-disabled" type="button" disabled><span aria-hidden="true">₽</span>Финансы</button>
+      <button class="nav-item" data-view="finance" type="button"><span aria-hidden="true">₽</span>Финансы</button>
       <button class="add-button" id="globalAddButton" type="button" aria-label="Создать запись">+</button>
       <button class="nav-item" data-view="data" type="button"><span aria-hidden="true">□</span>Счета</button>
       <button class="nav-item" data-view="settings" type="button"><span aria-hidden="true">⚙</span>Настройки</button>
@@ -142,72 +184,71 @@
     </article>
   </dialog>
 
-  <dialog class="modal" id="entryDialog" aria-labelledby="entryDialogTitle">
+  <dialog class="modal entry-screen" id="entryDialog" aria-labelledby="entryDialogTitle">
     <article class="modal-card form-modal-card">
-      <header class="modal-header">
+      <header class="entry-screen-header">
+        <button class="entry-back" type="button" data-close-dialog="entryDialog" aria-label="Назад">‹</button>
         <div>
-          <p class="eyebrow" id="entryDialogEyebrow">Новая запись</p>
-          <h2 id="entryDialogTitle">Добавить в календарь</h2>
+          <h2 id="entryDialogTitle">Новая запись</h2>
+          <p class="header-subtitle" id="entryDialogEyebrow">Добавить в календарь</p>
         </div>
-        <button class="modal-close" type="button" data-close-dialog="entryDialog" aria-label="Закрыть">×</button>
+        <button class="entry-done" id="saveEntryButton" form="entryForm" type="submit">Готово</button>
       </header>
 
       <form class="entry-form" id="entryForm" novalidate>
         <div class="form-body">
-          <label class="field">
-            <span>Тип записи</span>
-            <select id="entryType" name="type" required>
-              <option value="task">Задача</option>
-              <option value="income">Поступление</option>
-              <option value="expense">Расход</option>
-              <option value="payment">Обязательный платёж</option>
-            </select>
-          </label>
+          <div class="entry-type-segments" id="entryTypeSegments" role="group" aria-label="Тип записи">
+            <button class="is-active" type="button" data-entry-mode="task">Задача</button>
+            <button type="button" data-entry-mode="income">Поступление</button>
+            <button type="button" data-entry-mode="outgoing">Платёж</button>
+          </div>
+          <select class="visually-hidden" id="entryType" name="type" required tabindex="-1" aria-hidden="true">
+            <option value="task">Задача</option>
+            <option value="income">Поступление</option>
+            <option value="expense">Расход</option>
+            <option value="payment">Обязательный платёж</option>
+          </select>
 
-          <label class="field">
+          <label class="field reference-field">
             <span>Название</span>
             <input id="entryTitle" name="title" type="text" maxlength="100" autocomplete="off" required>
           </label>
 
-          <label class="field">
-            <span>Дата</span>
-            <input id="entryDate" name="date" type="date" required>
-          </label>
+          <div class="financial-fields is-hidden" id="financialFields">
+            <label class="field reference-field amount-field">
+              <span>Сумма</span>
+              <div class="amount-input-wrap"><input id="entryAmount" name="amount" type="number" min="0.01" max="999999999999.99" step="0.01" inputmode="decimal"><b>₽</b></div>
+            </label>
+          </div>
 
-          <label class="field">
+          <label class="field reference-field">
             <span>Статья</span>
             <select id="entryCategory" name="categoryId"></select>
           </label>
 
-          <div class="financial-fields is-hidden" id="financialFields">
-            <label class="field">
-              <span>Счёт</span>
-              <select id="entryAccount" name="accountId"></select>
-            </label>
-            <label class="field">
-              <span>Сумма, ₽</span>
-              <input id="entryAmount" name="amount" type="number" min="0.01" max="999999999999.99" step="0.01" inputmode="decimal">
-            </label>
-          </div>
+          <label class="field reference-field">
+            <span id="entryDateLabel">Дата</span>
+            <input id="entryDate" name="date" type="date" required>
+          </label>
 
           <div class="extra-field-grid" id="extraFieldGrid">
-            <button class="extra-field-button" id="openNoteButton" type="button">
-              <span>Заметка</span>
-              <strong id="noteSummary">Не добавлена</strong>
-            </button>
             <button class="extra-field-button" id="openRepeatButton" type="button">
               <span>Повтор</span>
               <strong id="repeatSummary">Не повторять</strong>
             </button>
+            <button class="extra-field-button" id="openNoteButton" type="button">
+              <span>Заметка</span>
+              <strong id="noteSummary">Не добавлена</strong>
+            </button>
           </div>
+
+          <label class="field reference-field account-field is-hidden" id="accountField">
+            <span>Счёт списания</span>
+            <select id="entryAccount" name="accountId"></select>
+          </label>
 
           <p class="form-error is-hidden" id="formError" role="alert"></p>
         </div>
-
-        <footer class="modal-actions form-actions">
-          <button class="secondary-button" type="button" data-close-dialog="entryDialog">Отмена</button>
-          <button class="primary-button" id="saveEntryButton" type="submit">Сохранить</button>
-        </footer>
       </form>
     </article>
   </dialog>

@@ -31,6 +31,8 @@ let pendingScopeAction = null;
 let updateRegistration = null;
 let updateRequested = false;
 let showFirstTip = false;
+let showAllUpcoming = false;
+let entryMode = "task";
 
 document.addEventListener("DOMContentLoaded", init);
 
@@ -53,13 +55,16 @@ async function init() {
 
 function cacheElements() {
   [
-    "appShell", "updateBanner", "applyUpdateButton", "previousMonth", "nextMonth", "calendarHeading",
-    "calendarGrid", "selectedDayHeading", "addForDayButton", "dayEntryList", "dayEmpty", "firstTip",
+    "appShell", "appHeaderTitle", "appHeaderSubtitle", "updateBanner", "applyUpdateButton", "previousMonth", "nextMonth", "calendarHeading",
+    "calendarGrid", "selectedDayHeading", "addForDayButton", "showAllEntriesButton", "dayEntryList", "dayEmpty", "firstTip",
+    "monthFreeAmount", "monthIncomeAmount", "monthPaymentAmount", "monthExpenseAmount",
+    "financeMonthLabel", "financeAccountStrip", "expenseChart", "expenseChartTotal", "expenseChartEmpty",
+    "paymentCalendarMonth", "paymentCalendarList", "paymentCalendarEmpty",
     "closeFirstTip", "globalAddButton", "schemaVersion", "accountCount", "categoryCount", "entryCount",
     "accountList", "categoryGroups", "appVersion", "fatalError", "fatalErrorMessage", "retryButton",
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
-    "entryTitle", "entryDate", "entryCategory", "financialFields", "entryAccount", "entryAmount", "entryNote",
+    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryCategory", "financialFields", "accountField", "entryAccount", "entryAmount", "entryNote",
     "extraFieldGrid", "openNoteButton", "noteSummary", "openRepeatButton", "repeatSummary", "noteDialog",
     "noteDoneButton", "repeatDialog", "repeatDoneButton", "recurrenceError",
     "repeatBox", "repeatFrequency", "repeatIntervalField", "repeatInterval", "repeatIntervalUnit", "weekDaysField",
@@ -75,12 +80,16 @@ function bindEvents() {
   elements.calendarHeading.addEventListener("click", returnToToday);
   elements.calendarGrid.addEventListener("click", handleCalendarClick);
   elements.dayEntryList.addEventListener("click", handleEntryCardClick);
+  elements.paymentCalendarList.addEventListener("click", handleEntryCardClick);
   elements.addForDayButton.addEventListener("click", () => openCreateForm(selectedDate, elements.addForDayButton));
+  elements.showAllEntriesButton.addEventListener("click", () => { showAllUpcoming = !showAllUpcoming; renderSelectedDay(); });
   elements.globalAddButton.addEventListener("click", () => openCreateForm(toDateString(new Date()), elements.globalAddButton));
   elements.retryButton.addEventListener("click", () => window.location.reload());
   elements.applyUpdateButton.addEventListener("click", applyWaitingUpdate);
   elements.closeFirstTip.addEventListener("click", () => dismissFirstTip());
   elements.entryType.addEventListener("change", () => updateTypeFields());
+  elements.entryTypeSegments.addEventListener("click", handleEntryModeClick);
+  elements.entryCategory.addEventListener("change", syncOutgoingTypeFromCategory);
   elements.repeatFrequency.addEventListener("change", syncRecurrenceFields);
   elements.repeatEndMode.addEventListener("change", syncRecurrenceFields);
   elements.repeatBox.addEventListener("change", updateExtraSummaries);
@@ -118,8 +127,69 @@ function bindEvents() {
 function renderAll() {
   renderFoundation();
   renderCalendar();
+  renderMonthSummary();
   renderSelectedDay();
+  renderFinance();
   elements.firstTip.classList.toggle("is-hidden", !showFirstTip || snapshot.entries.length > 0);
+}
+
+function renderMonthSummary() {
+  const occurrences = monthOccurrences();
+  const income = sumOccurrences(occurrences, "income");
+  const payments = sumOccurrences(occurrences, "payment");
+  const expenses = sumOccurrences(occurrences, "expense");
+  elements.monthIncomeAmount.textContent = signedMoney(income, "+");
+  elements.monthPaymentAmount.textContent = signedMoney(payments, "−");
+  elements.monthExpenseAmount.textContent = signedMoney(expenses, "−");
+  elements.monthFreeAmount.textContent = formatMoney(income - payments - expenses);
+}
+
+function renderFinance() {
+  const monthLabel = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(activeMonth));
+  elements.financeMonthLabel.textContent = monthLabel;
+  elements.paymentCalendarMonth.textContent = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long" }).format(activeMonth));
+
+  const accountGradients = ["account-plum", "account-mint", "account-rose", "account-gold", "account-blue"];
+  const accountOrder = ["account-sber", "account-tbank", "account-credit-card", "account-loan-1", "account-loan-2"];
+  elements.financeAccountStrip.innerHTML = [...snapshot.accounts]
+    .sort((a, b) => {
+      const aIndex = accountOrder.indexOf(a.id);
+      const bIndex = accountOrder.indexOf(b.id);
+      if (aIndex === -1 && bIndex === -1) return a.name.localeCompare(b.name, "ru");
+      if (aIndex === -1) return 1;
+      if (bIndex === -1) return -1;
+      return aIndex - bIndex;
+    })
+    .map((account, index) => `<article class="finance-account ${accountGradients[index % accountGradients.length]}">
+      <span>${escapeHtml(account.name)}</span><strong>${escapeHtml(formatMoney(account.value))}</strong>
+    </article>`).join("");
+
+  const occurrences = monthOccurrences();
+  const expenses = occurrences.filter((item) => item.type === "expense");
+  const totals = new Map();
+  expenses.forEach((item) => totals.set(item.categoryId, (totals.get(item.categoryId) || 0) + Number(item.amount || 0)));
+  const rows = [...totals.entries()].map(([categoryId, value]) => ({ name: categoryName(categoryId) || "Без статьи", value })).sort((a, b) => b.value - a.value);
+  const total = rows.reduce((sum, item) => sum + item.value, 0);
+  const max = Math.max(...rows.map((item) => item.value), 1);
+  elements.expenseChartTotal.textContent = formatMoney(total);
+  elements.expenseChartEmpty.classList.toggle("is-hidden", rows.length > 0);
+  elements.expenseChart.innerHTML = rows.slice(0, 6).map((item, index) => `<div class="expense-row">
+    <span>${escapeHtml(item.name)}</span><span class="expense-track"><i style="--bar-width:${Math.max(7, Math.round(item.value / max * 100))}%;--bar-color:var(--chart-${(index % 4) + 1})"></i></span><strong>${escapeHtml(formatMoney(item.value))}</strong>
+  </div>`).join("");
+
+  const paymentItems = occurrences.filter((item) => item.type === "payment" || item.type === "income").sort((a, b) => a.displayDate.localeCompare(b.displayDate));
+  elements.paymentCalendarEmpty.classList.toggle("is-hidden", paymentItems.length > 0);
+  elements.paymentCalendarList.innerHTML = paymentItems.map((item) => {
+    const income = item.type === "income";
+    const date = parseLocalDate(item.displayDate);
+    const meta = `${date.getDate()} ${new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date)}${item.isRecurring ? ` · ${describeRecurrence(item.recurrence)}` : ""}`;
+    const sideLabel = income ? `+${formatMoney(item.amount)}` : `${date.getDate()} ${new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date)}`;
+    return `<button class="payment-row" type="button" data-occurrence-key="${escapeHtml(item.occurrenceKey)}">
+      <span class="payment-icon ${income ? "is-income" : ""}" aria-hidden="true">${income ? "+" : "▣"}</span>
+      <span><strong>${escapeHtml(item.title)} · ${escapeHtml(formatMoney(item.amount))}</strong><small>${escapeHtml(meta)}</small></span>
+      <b class="${income ? "is-income" : ""}">${escapeHtml(sideLabel)}</b>
+    </button>`;
+  }).join("");
 }
 
 function renderFoundation() {
@@ -186,17 +256,23 @@ function renderCalendar() {
 }
 
 function renderSelectedDay() {
-  elements.selectedDayHeading.textContent = formatLongDate(selectedDate);
-  const occurrences = expandEntries(snapshot.entries, snapshot.seriesExceptions, selectedDate, selectedDate);
+  elements.selectedDayHeading.textContent = "Ближайшие";
+  elements.showAllEntriesButton.textContent = showAllUpcoming ? "Свернуть" : "Все записи";
+  const occurrences = monthOccurrences()
+    .filter((item) => item.displayDate >= selectedDate)
+    .sort((a, b) => a.displayDate.localeCompare(b.displayDate));
+  const visible = showAllUpcoming ? occurrences : occurrences.slice(0, 4);
   elements.dayEmpty.classList.toggle("is-hidden", occurrences.length > 0);
-  elements.dayEntryList.innerHTML = occurrences.map((occurrence) => {
+  elements.showAllEntriesButton.classList.toggle("is-hidden", occurrences.length <= 4);
+  elements.dayEntryList.innerHTML = visible.map((occurrence) => {
     const category = categoryName(occurrence.categoryId);
     const meta = [category, occurrence.isRecurring ? describeRecurrence(occurrence.recurrence) : ""].filter(Boolean).join(" · ");
     const amount = occurrence.type === "task" ? "" : formatMoney(occurrence.amount);
-    return `<button class="entry-card" type="button" data-occurrence-key="${escapeHtml(occurrence.occurrenceKey)}">
-      <span class="entry-type-bar type-${escapeHtml(occurrence.type)}" aria-hidden="true"></span>
+    const date = parseLocalDate(occurrence.displayDate);
+    return `<button class="entry-card reference-entry-card" type="button" data-occurrence-key="${escapeHtml(occurrence.occurrenceKey)}">
+      <span class="entry-date"><strong>${date.getDate()}</strong><small>${escapeHtml(new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date))}</small></span>
       <span><strong>${escapeHtml(occurrence.title)}</strong><span class="entry-card-meta">${escapeHtml(meta || TYPE_LABELS[occurrence.type])}</span></span>
-      <span class="entry-card-amount">${escapeHtml(amount)}</span>
+      <span class="entry-card-amount ${occurrence.type === "income" ? "is-income" : ""}">${occurrence.type === "income" ? "+" : occurrence.type === "task" ? "" : "−"}${escapeHtml(amount)}</span>
     </button>`;
   }).join("");
 }
@@ -208,8 +284,8 @@ function handleCalendarClick(event) {
   const date = parseLocalDate(selectedDate);
   if (date.getMonth() !== activeMonth.getMonth() || date.getFullYear() !== activeMonth.getFullYear()) activeMonth = startOfMonth(date);
   renderCalendar();
+  renderMonthSummary();
   renderSelectedDay();
-  elements.addForDayButton.focus();
 }
 
 function handleEntryCardClick(event) {
@@ -245,7 +321,7 @@ function openDetail(occurrence, opener) {
 function openCreateForm(date, opener) {
   const initial = { type: "task", title: "", date, categoryId: firstCategoryId("task"), accountId: "", amount: "", note: "", recurrence: normalizeRecurrence() };
   formContext = { mode: "create", scope: "single", original: null };
-  populateForm(initial, "Новая запись", "Добавить в календарь", true);
+  populateForm(initial, "Добавить в календарь", "Новая запись", true);
   openDialog(elements.entryDialog, opener);
   requestAnimationFrame(() => elements.entryTitle.focus());
 }
@@ -256,7 +332,7 @@ function openEditForm(scope, opener) {
   const source = scope === "series" ? master : { ...currentOccurrence, date: currentOccurrence.displayDate };
   formContext = { mode: "edit", scope, original: currentOccurrence };
   const formTitle = currentOccurrence.isRecurring && scope === "series" ? "Изменить последовательность" : "Изменить запись";
-  populateForm(source, "Редактирование", formTitle, scope !== "occurrence");
+  populateForm(source, "Сохранить изменения", formTitle, scope !== "occurrence");
   openDialog(elements.entryDialog, opener);
   requestAnimationFrame(() => elements.entryTitle.focus());
 }
@@ -266,7 +342,7 @@ function copyCurrentOccurrence() {
   const copy = { ...currentOccurrence, date: currentOccurrence.displayDate, recurrence: normalizeRecurrence() };
   closeDialog(elements.detailDialog, false);
   formContext = { mode: "copy", scope: "single", original: currentOccurrence };
-  populateForm(copy, "Копия записи", "Создать копию", true);
+  populateForm(copy, "Создать новую запись", "Копия записи", true);
   openDialog(elements.entryDialog, currentEntryOpener);
   requestAnimationFrame(() => elements.entryTitle.focus());
 }
@@ -277,8 +353,10 @@ function populateForm(entry, eyebrow, title, allowRecurrence) {
   elements.formError.textContent = "";
   elements.entryDialogEyebrow.textContent = eyebrow;
   elements.entryDialogTitle.textContent = title;
-  elements.saveEntryButton.textContent = formContext.mode === "copy" ? "Создать копию" : "Сохранить";
+  elements.saveEntryButton.textContent = "Готово";
   elements.entryType.value = entry.type || "task";
+  entryMode = entry.type === "task" ? "task" : entry.type === "income" ? "income" : "outgoing";
+  syncEntryModeButtons();
   elements.entryTitle.value = entry.title || "";
   elements.entryDate.value = entry.date || selectedDate;
   elements.entryNote.value = entry.note || "";
@@ -302,13 +380,44 @@ function populateForm(entry, eyebrow, title, allowRecurrence) {
 
 function updateTypeFields(preferredCategory = elements.entryCategory.value, preferredAccount = elements.entryAccount.value) {
   const type = elements.entryType.value;
-  const categories = snapshot.categories.filter((category) => category.type === type).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  const allowedTypes = entryMode === "outgoing" ? ["expense", "payment"] : [type];
+  const categories = snapshot.categories.filter((category) => allowedTypes.includes(category.type)).sort((a, b) => {
+    if (a.type !== b.type) return a.type === "payment" ? -1 : 1;
+    return a.name.localeCompare(b.name, "ru");
+  });
   elements.entryCategory.innerHTML = categories.map((category) => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("");
   if (categories.some((item) => item.id === preferredCategory)) elements.entryCategory.value = preferredCategory;
+  syncOutgoingTypeFromCategory();
   const accounts = [...snapshot.accounts].sort((a, b) => a.name.localeCompare(b.name, "ru"));
   elements.entryAccount.innerHTML = accounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)}</option>`).join("");
   if (accounts.some((item) => item.id === preferredAccount)) elements.entryAccount.value = preferredAccount;
-  elements.financialFields.classList.toggle("is-hidden", type === "task");
+  const isTask = entryMode === "task";
+  elements.financialFields.classList.toggle("is-hidden", isTask);
+  elements.accountField.classList.toggle("is-hidden", isTask);
+  elements.entryDateLabel.textContent = entryMode === "outgoing" ? "Дата первого платежа" : entryMode === "income" ? "Дата поступления" : "Дата";
+}
+
+function handleEntryModeClick(event) {
+  const button = event.target.closest("[data-entry-mode]");
+  if (!button) return;
+  entryMode = button.dataset.entryMode;
+  elements.entryType.value = entryMode === "outgoing" ? "payment" : entryMode;
+  syncEntryModeButtons();
+  updateTypeFields(firstCategoryId(elements.entryType.value), elements.entryAccount.value);
+}
+
+function syncEntryModeButtons() {
+  elements.entryTypeSegments.querySelectorAll("[data-entry-mode]").forEach((button) => {
+    const active = button.dataset.entryMode === entryMode;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function syncOutgoingTypeFromCategory() {
+  if (entryMode !== "outgoing") return;
+  const category = snapshot.categories.find((item) => item.id === elements.entryCategory.value);
+  if (category && (category.type === "expense" || category.type === "payment")) elements.entryType.value = category.type;
 }
 
 function syncRecurrenceFields() {
@@ -529,23 +638,45 @@ async function dismissFirstTip(silent = false) {
 function shiftMonth(delta) {
   activeMonth = new Date(activeMonth.getFullYear(), activeMonth.getMonth() + delta, 1);
   selectedDate = toDateString(activeMonth);
+  showAllUpcoming = false;
   renderCalendar();
+  renderMonthSummary();
   renderSelectedDay();
+  renderFinance();
+  updateHeaderForView(document.querySelector(".nav-item.is-active[data-view]")?.dataset.view || "calendar");
 }
 
 function returnToToday() {
   const today = new Date();
   activeMonth = startOfMonth(today);
   selectedDate = toDateString(today);
+  showAllUpcoming = false;
   renderCalendar();
+  renderMonthSummary();
   renderSelectedDay();
+  renderFinance();
+  updateHeaderForView(document.querySelector(".nav-item.is-active[data-view]")?.dataset.view || "calendar");
 }
 
 function switchView(viewName) {
   document.querySelectorAll(".view").forEach((view) => view.classList.remove("is-active"));
   document.getElementById(`${viewName}View`).classList.add("is-active");
   document.querySelectorAll(".nav-item[data-view]").forEach((button) => button.classList.toggle("is-active", button.dataset.view === viewName));
+  updateHeaderForView(viewName);
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function updateHeaderForView(viewName) {
+  const monthLabel = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(activeMonth));
+  const headers = {
+    calendar: ["Планы и деньги", "Доброе утро, Маша"],
+    finance: ["Финансы", monthLabel],
+    data: ["Счета", "Ваши карты и кредиты"],
+    settings: ["Настройки", "Календарь Маши"]
+  };
+  const [title, subtitle] = headers[viewName] || headers.calendar;
+  elements.appHeaderTitle.textContent = title;
+  elements.appHeaderSubtitle.textContent = subtitle;
 }
 
 async function prepareOfflineMode() {
@@ -605,6 +736,20 @@ function visibleCalendarRange() {
   const end = new Date(start);
   end.setDate(start.getDate() + 41);
   return { start: toDateString(start), end: toDateString(end) };
+}
+
+function monthOccurrences() {
+  const start = toDateString(new Date(activeMonth.getFullYear(), activeMonth.getMonth(), 1));
+  const end = toDateString(new Date(activeMonth.getFullYear(), activeMonth.getMonth() + 1, 0));
+  return expandEntries(snapshot.entries, snapshot.seriesExceptions, start, end);
+}
+
+function sumOccurrences(occurrences, type) {
+  return occurrences.filter((item) => item.type === type).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+}
+
+function signedMoney(value, sign) {
+  return `${sign}${formatMoney(Math.abs(Number(value || 0)))}`;
 }
 
 function calendarDayLabel(date, count) {

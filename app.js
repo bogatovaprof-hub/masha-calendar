@@ -16,8 +16,8 @@ import {
   normalizeRecurrence
 } from "./recurrence.js";
 
-const TYPE_LABELS = Object.freeze({ task: "Задача", income: "Поступление", expense: "Расход", payment: "Платёж" });
-const TYPE_GROUP_LABELS = Object.freeze({ task: "Задачи", income: "Поступления", expense: "Расходы", payment: "Платежи" });
+const TYPE_LABELS = Object.freeze({ task: "Задача", income: "Поступление", expense: "Расход", payment: "Обязательный платёж" });
+const TYPE_GROUP_LABELS = Object.freeze({ task: "Задачи", income: "Поступления", expense: "Расходы", payment: "Обязательные платежи" });
 
 const elements = {};
 const dialogOpeners = new WeakMap();
@@ -60,6 +60,8 @@ function cacheElements() {
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
     "entryTitle", "entryDate", "entryCategory", "financialFields", "entryAccount", "entryAmount", "entryNote",
+    "extraFieldGrid", "openNoteButton", "noteSummary", "openRepeatButton", "repeatSummary", "noteDialog",
+    "noteDoneButton", "repeatDialog", "repeatDoneButton", "recurrenceError",
     "repeatBox", "repeatFrequency", "repeatIntervalField", "repeatInterval", "repeatIntervalUnit", "weekDaysField",
     "monthModeField", "repeatEndModeField", "repeatEndMode", "repeatEndDateField", "repeatEndDate",
     "repeatEndCountField", "repeatEndCount", "formError", "saveEntryButton", "scopeDialog", "scopeTitle",
@@ -81,6 +83,13 @@ function bindEvents() {
   elements.entryType.addEventListener("change", () => updateTypeFields());
   elements.repeatFrequency.addEventListener("change", syncRecurrenceFields);
   elements.repeatEndMode.addEventListener("change", syncRecurrenceFields);
+  elements.repeatBox.addEventListener("change", updateExtraSummaries);
+  elements.openNoteButton.addEventListener("click", openNoteSettings);
+  elements.openRepeatButton.addEventListener("click", openRecurrenceSettings);
+  elements.noteDoneButton.addEventListener("click", () => closeDialog(elements.noteDialog));
+  elements.repeatDoneButton.addEventListener("click", finishRecurrenceSettings);
+  elements.noteDialog.addEventListener("close", updateExtraSummaries);
+  elements.repeatDialog.addEventListener("close", updateExtraSummaries);
   elements.entryForm.addEventListener("submit", saveEntryFromForm);
   elements.editEntryButton.addEventListener("click", () => requestScope("edit"));
   elements.copyEntryButton.addEventListener("click", copyCurrentOccurrence);
@@ -275,6 +284,8 @@ function populateForm(entry, eyebrow, title, allowRecurrence) {
   elements.entryNote.value = entry.note || "";
   elements.entryAmount.value = entry.type === "task" ? "" : (entry.amount ?? "");
   elements.repeatBox.classList.toggle("is-hidden", !allowRecurrence);
+  elements.openRepeatButton.classList.toggle("is-hidden", !allowRecurrence);
+  elements.extraFieldGrid.classList.toggle("is-single", !allowRecurrence);
   updateTypeFields(entry.categoryId, entry.accountId);
   const recurrence = allowRecurrence ? normalizeRecurrence(entry.recurrence) : normalizeRecurrence();
   elements.repeatFrequency.value = recurrence.frequency;
@@ -286,6 +297,7 @@ function populateForm(entry, eyebrow, title, allowRecurrence) {
   elements.repeatEndDate.value = recurrence.endDate || "";
   elements.repeatEndCount.value = String(recurrence.endCount || 1);
   syncRecurrenceFields();
+  updateExtraSummaries();
 }
 
 function updateTypeFields(preferredCategory = elements.entryCategory.value, preferredAccount = elements.entryAccount.value) {
@@ -309,13 +321,77 @@ function syncRecurrenceFields() {
   elements.repeatEndDateField.classList.toggle("is-hidden", !repeated || elements.repeatEndMode.value !== "date");
   elements.repeatEndCountField.classList.toggle("is-hidden", !repeated || elements.repeatEndMode.value !== "count");
   elements.repeatIntervalUnit.textContent = ({ daily: "дн.", weekly: "нед.", monthly: "мес.", yearly: "г." })[frequency] || "";
+  updateExtraSummaries();
+}
+
+function openNoteSettings() {
+  openDialog(elements.noteDialog, elements.openNoteButton);
+  requestAnimationFrame(() => elements.entryNote.focus());
+}
+
+function openRecurrenceSettings() {
+  elements.recurrenceError.classList.add("is-hidden");
+  elements.recurrenceError.textContent = "";
+  openDialog(elements.repeatDialog, elements.openRepeatButton);
+  requestAnimationFrame(() => elements.repeatFrequency.focus());
+}
+
+function finishRecurrenceSettings() {
+  const validation = validateRecurrenceSettings();
+  if (!validation.ok) {
+    elements.recurrenceError.textContent = validation.message;
+    elements.recurrenceError.classList.remove("is-hidden");
+    validation.field?.focus();
+    return;
+  }
+  elements.recurrenceError.classList.add("is-hidden");
+  elements.recurrenceError.textContent = "";
+  updateExtraSummaries();
+  closeDialog(elements.repeatDialog);
+}
+
+function validateRecurrenceSettings() {
+  if (elements.repeatBox.classList.contains("is-hidden") || elements.repeatFrequency.value === "none") return { ok: true };
+  const interval = Number(elements.repeatInterval.value);
+  if (!Number.isInteger(interval) || interval < 1 || interval > 999) return invalid("Интервал должен быть целым числом от 1 до 999.", elements.repeatInterval);
+  if (elements.repeatEndMode.value === "date" && (!isDateString(elements.repeatEndDate.value) || elements.repeatEndDate.value < elements.entryDate.value)) return invalid("Дата окончания не может быть раньше даты записи.", elements.repeatEndDate);
+  if (elements.repeatEndMode.value === "count") {
+    const count = Number(elements.repeatEndCount.value);
+    if (!Number.isInteger(count) || count < 1 || count > 9999) return invalid("Количество должно быть целым числом от 1 до 9999.", elements.repeatEndCount);
+  }
+  return { ok: true };
+}
+
+function collectRecurrence() {
+  if (elements.repeatBox.classList.contains("is-hidden")) return normalizeRecurrence();
+  return normalizeRecurrence({
+    frequency: elements.repeatFrequency.value,
+    interval: Number(elements.repeatInterval.value),
+    weekDays: [...document.querySelectorAll('input[name="weekDay"]:checked')].map((input) => Number(input.value)),
+    monthMode: document.querySelector('input[name="monthMode"]:checked')?.value,
+    endMode: elements.repeatEndMode.value,
+    endDate: elements.repeatEndDate.value,
+    endCount: Number(elements.repeatEndCount.value)
+  });
+}
+
+function updateExtraSummaries() {
+  if (!elements.noteSummary || !elements.repeatSummary) return;
+  elements.noteSummary.textContent = elements.entryNote.value.trim() ? "Добавлена" : "Не добавлена";
+  elements.repeatSummary.textContent = describeRecurrence(collectRecurrence());
 }
 
 async function saveEntryFromForm(event) {
   event.preventDefault();
   const validation = validateForm();
   if (!validation.ok) {
-    showFormError(validation.message);
+    if (validation.dialog === elements.repeatDialog) {
+      elements.recurrenceError.textContent = validation.message;
+      elements.recurrenceError.classList.remove("is-hidden");
+      openDialog(elements.repeatDialog, elements.openRepeatButton);
+    } else {
+      showFormError(validation.message);
+    }
     validation.field?.focus();
     return;
   }
@@ -368,30 +444,14 @@ function validateForm() {
     if (!/^\d+(?:\.\d{1,2})?$/.test(amountText) || !Number.isFinite(amount) || amount <= 0) return invalid("Введите сумму больше нуля, не более двух знаков после запятой.", elements.entryAmount);
   }
   if (elements.entryNote.value.length > 1000) return invalid("Заметка должна быть не длиннее 1000 символов.", elements.entryNote);
-  if (!elements.repeatBox.classList.contains("is-hidden") && elements.repeatFrequency.value !== "none") {
-    const interval = Number(elements.repeatInterval.value);
-    if (!Number.isInteger(interval) || interval < 1 || interval > 999) return invalid("Интервал должен быть целым числом от 1 до 999.", elements.repeatInterval);
-    if (elements.repeatEndMode.value === "date" && (!isDateString(elements.repeatEndDate.value) || elements.repeatEndDate.value < elements.entryDate.value)) return invalid("Дата окончания не может быть раньше даты записи.", elements.repeatEndDate);
-    if (elements.repeatEndMode.value === "count") {
-      const count = Number(elements.repeatEndCount.value);
-      if (!Number.isInteger(count) || count < 1 || count > 9999) return invalid("Количество должно быть целым числом от 1 до 9999.", elements.repeatEndCount);
-    }
-  }
+  const recurrenceValidation = validateRecurrenceSettings();
+  if (!recurrenceValidation.ok) return { ...recurrenceValidation, dialog: elements.repeatDialog };
   return { ok: true };
 }
 
 function collectFormFields() {
   const type = elements.entryType.value;
-  const allowRecurrence = !elements.repeatBox.classList.contains("is-hidden");
-  const recurrence = allowRecurrence ? normalizeRecurrence({
-    frequency: elements.repeatFrequency.value,
-    interval: Number(elements.repeatInterval.value),
-    weekDays: [...document.querySelectorAll('input[name="weekDay"]:checked')].map((input) => Number(input.value)),
-    monthMode: document.querySelector('input[name="monthMode"]:checked')?.value,
-    endMode: elements.repeatEndMode.value,
-    endDate: elements.repeatEndDate.value,
-    endCount: Number(elements.repeatEndCount.value)
-  }) : normalizeRecurrence();
+  const recurrence = collectRecurrence();
   return {
     type,
     title: elements.entryTitle.value.trim(),

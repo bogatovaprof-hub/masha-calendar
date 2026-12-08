@@ -160,7 +160,7 @@
               <option value="task">Задача</option>
               <option value="income">Поступление</option>
               <option value="expense">Расход</option>
-              <option value="payment">Платёж</option>
+              <option value="payment">Обязательный платёж</option>
             </select>
           </label>
 
@@ -190,68 +190,16 @@
             </label>
           </div>
 
-          <label class="field">
-            <span>Заметка</span>
-            <textarea id="entryNote" name="note" maxlength="1000" rows="3"></textarea>
-          </label>
-
-          <fieldset class="repeat-box" id="repeatBox">
-            <legend>Повтор</legend>
-            <label class="field">
-              <span>Периодичность</span>
-              <select id="repeatFrequency" name="frequency">
-                <option value="none">Не повторять</option>
-                <option value="daily">По дням</option>
-                <option value="weekly">По неделям</option>
-                <option value="monthly">По месяцам</option>
-                <option value="yearly">По годам</option>
-              </select>
-            </label>
-
-            <label class="field repeat-dependent is-hidden" id="repeatIntervalField">
-              <span>Интервал</span>
-              <span class="inline-field"><span>Каждые</span><input id="repeatInterval" name="interval" type="number" min="1" max="999" step="1" value="1"><span id="repeatIntervalUnit">дн.</span></span>
-            </label>
-
-            <div class="field is-hidden" id="weekDaysField">
-              <span>Дни недели</span>
-              <div class="weekday-picker">
-                <label><input type="checkbox" name="weekDay" value="1"><span>Пн</span></label>
-                <label><input type="checkbox" name="weekDay" value="2"><span>Вт</span></label>
-                <label><input type="checkbox" name="weekDay" value="3"><span>Ср</span></label>
-                <label><input type="checkbox" name="weekDay" value="4"><span>Чт</span></label>
-                <label><input type="checkbox" name="weekDay" value="5"><span>Пт</span></label>
-                <label><input type="checkbox" name="weekDay" value="6"><span>Сб</span></label>
-                <label><input type="checkbox" name="weekDay" value="7"><span>Вс</span></label>
-              </div>
-            </div>
-
-            <div class="field is-hidden" id="monthModeField">
-              <span>День повтора</span>
-              <label class="radio-row"><input type="radio" name="monthMode" value="dayOfMonth" checked> По номеру выбранного дня</label>
-              <label class="radio-row"><input type="radio" name="monthMode" value="lastDay"> В последний день месяца</label>
-            </div>
-
-            <label class="field repeat-dependent is-hidden" id="repeatEndModeField">
-              <span>Окончание</span>
-              <select id="repeatEndMode" name="endMode">
-                <option value="never">Без даты окончания</option>
-                <option value="date">До даты включительно</option>
-                <option value="count">После количества повторений</option>
-              </select>
-            </label>
-
-            <label class="field is-hidden" id="repeatEndDateField">
-              <span>Дата окончания</span>
-              <input id="repeatEndDate" name="endDate" type="date">
-            </label>
-
-            <label class="field is-hidden" id="repeatEndCountField">
-              <span>Количество повторений</span>
-              <input id="repeatEndCount" name="endCount" type="number" min="1" max="9999" step="1" value="1">
-              <small>Включая первую запись.</small>
-            </label>
-          </fieldset>
+          <div class="extra-field-grid" id="extraFieldGrid">
+            <button class="extra-field-button" id="openNoteButton" type="button">
+              <span>Заметка</span>
+              <strong id="noteSummary">Не добавлена</strong>
+            </button>
+            <button class="extra-field-button" id="openRepeatButton" type="button">
+              <span>Повтор</span>
+              <strong id="repeatSummary">Не повторять</strong>
+            </button>
+          </div>
 
           <p class="form-error is-hidden" id="formError" role="alert"></p>
         </div>
@@ -261,6 +209,103 @@
           <button class="primary-button" id="saveEntryButton" type="submit">Сохранить</button>
         </footer>
       </form>
+    </article>
+  </dialog>
+
+  <dialog class="modal compact-modal" id="noteDialog" aria-labelledby="noteDialogTitle">
+    <article class="modal-card compact-modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Дополнительно</p>
+          <h2 id="noteDialogTitle">Заметка</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="noteDialog" aria-label="Закрыть">×</button>
+      </header>
+      <div class="subform-body">
+        <label class="field field-last">
+          <span>Текст заметки</span>
+          <textarea id="entryNote" name="note" maxlength="1000" rows="5"></textarea>
+          <small>До 1000 символов.</small>
+        </label>
+      </div>
+      <footer class="modal-actions">
+        <button class="primary-button" id="noteDoneButton" type="button">Готово</button>
+      </footer>
+    </article>
+  </dialog>
+
+  <dialog class="modal compact-modal" id="repeatDialog" aria-labelledby="repeatDialogTitle">
+    <article class="modal-card compact-modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Расписание</p>
+          <h2 id="repeatDialogTitle">Повтор</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="repeatDialog" aria-label="Закрыть">×</button>
+      </header>
+      <div class="subform-body">
+        <fieldset class="repeat-box" id="repeatBox">
+          <legend class="visually-hidden">Настройки повтора</legend>
+          <label class="field">
+            <span>Периодичность</span>
+            <select id="repeatFrequency" name="frequency">
+              <option value="none">Не повторять</option>
+              <option value="daily">По дням</option>
+              <option value="weekly">По неделям</option>
+              <option value="monthly">По месяцам</option>
+              <option value="yearly">По годам</option>
+            </select>
+          </label>
+
+          <label class="field repeat-dependent is-hidden" id="repeatIntervalField">
+            <span>Интервал</span>
+            <span class="inline-field"><span>Каждые</span><input id="repeatInterval" name="interval" type="number" min="1" max="999" step="1" value="1"><span id="repeatIntervalUnit">дн.</span></span>
+          </label>
+
+          <div class="field is-hidden" id="weekDaysField">
+            <span>Дни недели</span>
+            <div class="weekday-picker">
+              <label><input type="checkbox" name="weekDay" value="1"><span>Пн</span></label>
+              <label><input type="checkbox" name="weekDay" value="2"><span>Вт</span></label>
+              <label><input type="checkbox" name="weekDay" value="3"><span>Ср</span></label>
+              <label><input type="checkbox" name="weekDay" value="4"><span>Чт</span></label>
+              <label><input type="checkbox" name="weekDay" value="5"><span>Пт</span></label>
+              <label><input type="checkbox" name="weekDay" value="6"><span>Сб</span></label>
+              <label><input type="checkbox" name="weekDay" value="7"><span>Вс</span></label>
+            </div>
+          </div>
+
+          <div class="field is-hidden" id="monthModeField">
+            <span>День повтора</span>
+            <label class="radio-row"><input type="radio" name="monthMode" value="dayOfMonth" checked> По номеру выбранного дня</label>
+            <label class="radio-row"><input type="radio" name="monthMode" value="lastDay"> В последний день месяца</label>
+          </div>
+
+          <label class="field repeat-dependent is-hidden" id="repeatEndModeField">
+            <span>Окончание</span>
+            <select id="repeatEndMode" name="endMode">
+              <option value="never">Без даты окончания</option>
+              <option value="date">До даты включительно</option>
+              <option value="count">После количества повторений</option>
+            </select>
+          </label>
+
+          <label class="field is-hidden" id="repeatEndDateField">
+            <span>Дата окончания</span>
+            <input id="repeatEndDate" name="endDate" type="date">
+          </label>
+
+          <label class="field is-hidden" id="repeatEndCountField">
+            <span>Количество повторений</span>
+            <input id="repeatEndCount" name="endCount" type="number" min="1" max="9999" step="1" value="1">
+            <small>Включая первую запись.</small>
+          </label>
+        </fieldset>
+        <p class="form-error is-hidden" id="recurrenceError" role="alert"></p>
+      </div>
+      <footer class="modal-actions">
+        <button class="primary-button" id="repeatDoneButton" type="button">Готово</button>
+      </footer>
     </article>
   </dialog>
 

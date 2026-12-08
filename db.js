@@ -1,6 +1,6 @@
 export const DB_NAME = "masha-calendar";
 export const DB_VERSION = 1;
-export const APP_VERSION = "2.3.3-unclipped-add";
+export const APP_VERSION = "2.4.0-separated-plans-money";
 
 export const STORES = Object.freeze({
   accounts: "accounts",
@@ -21,6 +21,7 @@ const DEFAULT_ACCOUNTS = Object.freeze([
 
 const DEFAULT_CATEGORIES = Object.freeze([
   { id: "category-task-personal", name: "Личное", type: "task", system: true },
+  { id: "category-task-birthday", name: "День рождения", type: "task", system: true },
   { id: "category-income-advance", name: "Аванс", type: "income", system: true },
   { id: "category-income-salary", name: "Зарплата", type: "income", system: true },
   { id: "category-income-bonus", name: "Премия", type: "income", system: true },
@@ -100,6 +101,12 @@ export async function initializeDatabase() {
     transaction.objectStore(STORES.metadata).put({ key: "initialized", value: true });
     await transactionDone(transaction);
   } else {
+    const birthdayCategory = DEFAULT_CATEGORIES.find((item) => item.id === "category-task-birthday");
+    const existingBirthdayCategory = await getOne(STORES.categories, birthdayCategory.id);
+    if (!existingBirthdayCategory) {
+      const now = new Date().toISOString();
+      await putOne(STORES.categories, { ...birthdayCategory, createdAt: now, updatedAt: now });
+    }
     await putOne(STORES.metadata, { key: "appVersion", value: APP_VERSION });
   }
   return getFoundationSnapshot();

@@ -68,8 +68,24 @@
             </div>
             <button class="text-button" id="showAllEntriesButton" type="button">Все записи</button>
           </div>
-          <div class="day-entry-list" id="dayEntryList"></div>
-          <p class="day-empty" id="dayEmpty">В этом месяце записей нет.</p>
+          <div class="upcoming-groups" id="dayEntryList">
+            <section class="upcoming-group upcoming-task-group" aria-labelledby="taskGroupHeading">
+              <div class="upcoming-group-heading">
+                <span class="upcoming-group-marker" aria-hidden="true"></span>
+                <h3 id="taskGroupHeading">Задачи</h3>
+              </div>
+              <div class="day-entry-list" id="taskEntryList"></div>
+              <p class="day-empty" id="taskEmpty">Ближайших задач нет.</p>
+            </section>
+            <section class="upcoming-group upcoming-payment-group" aria-labelledby="upcomingPaymentHeading">
+              <div class="upcoming-group-heading">
+                <span class="upcoming-group-marker" aria-hidden="true"></span>
+                <h3 id="upcomingPaymentHeading">Обязательные платежи</h3>
+              </div>
+              <div class="day-entry-list" id="upcomingPaymentList"></div>
+              <p class="day-empty" id="upcomingPaymentEmpty">Ближайших платежей нет.</p>
+            </section>
+          </div>
           <button class="visually-hidden" id="addForDayButton" type="button" tabindex="-1">Добавить</button>
         </section>
       </section>
@@ -96,11 +112,11 @@
 
         <section class="payment-section" aria-labelledby="paymentCalendarHeading">
           <div class="finance-panel-heading">
-            <h2 id="paymentCalendarHeading">Платёжный календарь</h2>
+            <h2 id="paymentCalendarHeading">Деньги по датам</h2>
             <span id="paymentCalendarMonth"></span>
           </div>
           <div class="payment-calendar-list" id="paymentCalendarList"></div>
-          <p class="finance-empty is-hidden" id="paymentCalendarEmpty">В этом месяце платежей и поступлений нет.</p>
+          <p class="finance-empty is-hidden" id="paymentCalendarEmpty">В этом месяце финансовых операций нет.</p>
         </section>
       </section>
 

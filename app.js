@@ -20,6 +20,8 @@ import {
 const TYPE_LABELS = Object.freeze({ task: "Задача", income: "Поступление", expense: "Расход", payment: "Обязательный платёж" });
 const TYPE_GROUP_LABELS = Object.freeze({ task: "Задачи", income: "Поступления", expense: "Расходы", payment: "Обязательные платежи" });
 const ACCOUNT_ORDER = Object.freeze(["account-sber", "account-tbank", "account-credit-card", "account-loan-1", "account-loan-2"]);
+const BIRTHDAY_CATEGORY_ID = "category-task-birthday";
+const UPCOMING_PREVIEW_LIMIT = 3;
 
 const elements = {};
 const dialogOpeners = new WeakMap();
@@ -58,7 +60,7 @@ async function init() {
 function cacheElements() {
   [
     "appShell", "appHeaderTitle", "appHeaderSubtitle", "updateBanner", "applyUpdateButton", "previousMonth", "nextMonth", "calendarHeading",
-    "calendarGrid", "selectedDayHeading", "addForDayButton", "showAllEntriesButton", "dayEntryList", "dayEmpty", "firstTip",
+    "calendarGrid", "selectedDayHeading", "addForDayButton", "showAllEntriesButton", "dayEntryList", "taskEntryList", "taskEmpty", "upcomingPaymentList", "upcomingPaymentEmpty", "firstTip",
     "monthFreeAmount", "monthIncomeAmount", "monthPaymentAmount", "monthExpenseAmount",
     "financeMonthLabel", "financeAccountStrip", "expenseChart", "expenseChartTotal", "expenseChartEmpty",
     "paymentCalendarMonth", "paymentCalendarList", "paymentCalendarEmpty",
@@ -176,17 +178,22 @@ function renderFinance() {
     <span>${escapeHtml(item.name)}</span><span class="expense-track"><i style="--bar-width:${Math.max(7, Math.round(item.value / max * 100))}%;--bar-color:var(--chart-${(index % 4) + 1})"></i></span><strong>${escapeHtml(formatMoney(item.value))}</strong>
   </div>`).join("");
 
-  const paymentItems = occurrences.filter((item) => item.type === "payment" || item.type === "income").sort((a, b) => a.displayDate.localeCompare(b.displayDate));
-  elements.paymentCalendarEmpty.classList.toggle("is-hidden", paymentItems.length > 0);
-  elements.paymentCalendarList.innerHTML = paymentItems.map((item) => {
-    const income = item.type === "income";
+  const moneyItems = occurrences.filter((item) => item.type !== "task").sort((a, b) => a.displayDate.localeCompare(b.displayDate));
+  elements.paymentCalendarEmpty.classList.toggle("is-hidden", moneyItems.length > 0);
+  elements.paymentCalendarList.innerHTML = moneyItems.map((item) => {
     const date = parseLocalDate(item.displayDate);
-    const meta = `${date.getDate()} ${new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date)}${item.isRecurring ? ` · ${describeRecurrence(item.recurrence)}` : ""}`;
-    const sideLabel = income ? `+${formatMoney(item.amount)}` : `${date.getDate()} ${new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date)}`;
+    const typeClass = `is-${item.type}`;
+    const icon = ({ income: "+", expense: "−", payment: "▣" })[item.type] || "₽";
+    const sign = item.type === "income" ? "+" : "−";
+    const meta = [
+      `${date.getDate()} ${new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date)}`,
+      categoryName(item.categoryId),
+      item.isRecurring ? describeRecurrence(item.recurrence) : ""
+    ].filter(Boolean).join(" · ");
     return `<button class="payment-row" type="button" data-occurrence-key="${escapeHtml(item.occurrenceKey)}">
-      <span class="payment-icon ${income ? "is-income" : ""}" aria-hidden="true">${income ? "+" : "▣"}</span>
-      <span><strong>${escapeHtml(item.title)} · ${escapeHtml(formatMoney(item.amount))}</strong><small>${escapeHtml(meta)}</small></span>
-      <b class="${income ? "is-income" : ""}">${escapeHtml(sideLabel)}</b>
+      <span class="payment-icon ${typeClass}" aria-hidden="true">${escapeHtml(icon)}</span>
+      <span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(meta)}</small></span>
+      <b class="${typeClass}">${escapeHtml(`${sign}${formatMoney(item.amount)}`)}</b>
     </button>`;
   }).join("");
 }
@@ -210,7 +217,8 @@ function renderFoundation() {
 function renderCalendar() {
   elements.calendarHeading.textContent = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(activeMonth));
   const range = visibleCalendarRange();
-  const occurrences = expandEntries(snapshot.entries, snapshot.seriesExceptions, range.start, range.end);
+  const occurrences = expandEntries(snapshot.entries, snapshot.seriesExceptions, range.start, range.end)
+    .filter((item) => item.type === "task" || item.type === "payment");
   const occurrencesByDate = new Map();
   occurrences.forEach((item) => {
     const list = occurrencesByDate.get(item.displayDate) || [];
@@ -228,11 +236,12 @@ function renderCalendar() {
     date.setDate(gridStart.getDate() + index);
     const dateString = toDateString(date);
     const dayOccurrences = occurrencesByDate.get(dateString) || [];
+    const birthdayCount = dayOccurrences.filter(isBirthdayOccurrence).length;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "calendar-day";
     button.dataset.date = dateString;
-    button.setAttribute("aria-label", calendarDayLabel(date, dayOccurrences.length));
+    button.setAttribute("aria-label", calendarDayLabel(date, dayOccurrences.length, birthdayCount));
     if (date.getMonth() !== month || date.getFullYear() !== year) button.classList.add("is-outside");
     if (dateString === today) button.classList.add("is-today");
     if (dateString === selectedDate) button.classList.add("is-selected");
@@ -249,6 +258,14 @@ function renderCalendar() {
       });
       button.appendChild(markers);
     }
+    if (birthdayCount) {
+      button.classList.add("has-birthday");
+      const birthdayMarker = document.createElement("span");
+      birthdayMarker.className = "birthday-day-marker";
+      birthdayMarker.setAttribute("aria-hidden", "true");
+      birthdayMarker.textContent = "★";
+      button.appendChild(birthdayMarker);
+    }
     fragment.appendChild(button);
   }
   elements.calendarGrid.replaceChildren(fragment);
@@ -258,22 +275,30 @@ function renderSelectedDay() {
   elements.selectedDayHeading.textContent = "Ближайшие";
   elements.showAllEntriesButton.textContent = showAllUpcoming ? "Свернуть" : "Все записи";
   const occurrences = monthOccurrences()
-    .filter((item) => item.displayDate >= selectedDate)
+    .filter((item) => item.displayDate >= selectedDate && (item.type === "task" || item.type === "payment"))
     .sort((a, b) => a.displayDate.localeCompare(b.displayDate));
-  const visible = showAllUpcoming ? occurrences : occurrences.slice(0, 4);
-  elements.dayEmpty.classList.toggle("is-hidden", occurrences.length > 0);
-  elements.showAllEntriesButton.classList.toggle("is-hidden", occurrences.length <= 4);
-  elements.dayEntryList.innerHTML = visible.map((occurrence) => {
-    const category = categoryName(occurrence.categoryId);
-    const meta = [category, occurrence.isRecurring ? describeRecurrence(occurrence.recurrence) : ""].filter(Boolean).join(" · ");
-    const amount = occurrence.type === "task" ? "" : formatMoney(occurrence.amount);
-    const date = parseLocalDate(occurrence.displayDate);
-    return `<button class="entry-card reference-entry-card" type="button" data-occurrence-key="${escapeHtml(occurrence.occurrenceKey)}">
-      <span class="entry-date"><strong>${date.getDate()}</strong><small>${escapeHtml(new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date))}</small></span>
-      <span><strong>${escapeHtml(occurrence.title)}</strong><span class="entry-card-meta">${escapeHtml(meta || TYPE_LABELS[occurrence.type])}</span></span>
-      <span class="entry-card-amount ${occurrence.type === "income" ? "is-income" : ""}">${occurrence.type === "income" ? "+" : occurrence.type === "task" ? "" : "−"}${escapeHtml(amount)}</span>
-    </button>`;
-  }).join("");
+  const tasks = occurrences.filter((item) => item.type === "task");
+  const payments = occurrences.filter((item) => item.type === "payment");
+  const visibleTasks = showAllUpcoming ? tasks : tasks.slice(0, UPCOMING_PREVIEW_LIMIT);
+  const visiblePayments = showAllUpcoming ? payments : payments.slice(0, UPCOMING_PREVIEW_LIMIT);
+  elements.taskEmpty.classList.toggle("is-hidden", tasks.length > 0);
+  elements.upcomingPaymentEmpty.classList.toggle("is-hidden", payments.length > 0);
+  elements.showAllEntriesButton.classList.toggle("is-hidden", tasks.length <= UPCOMING_PREVIEW_LIMIT && payments.length <= UPCOMING_PREVIEW_LIMIT);
+  elements.taskEntryList.innerHTML = visibleTasks.map(renderUpcomingCard).join("");
+  elements.upcomingPaymentList.innerHTML = visiblePayments.map(renderUpcomingCard).join("");
+}
+
+function renderUpcomingCard(occurrence) {
+  const category = categoryName(occurrence.categoryId);
+  const birthday = isBirthdayOccurrence(occurrence);
+  const meta = [category, occurrence.isRecurring ? describeRecurrence(occurrence.recurrence) : ""].filter(Boolean).join(" · ");
+  const amount = occurrence.type === "task" ? "" : formatMoney(occurrence.amount);
+  const date = parseLocalDate(occurrence.displayDate);
+  return `<button class="entry-card reference-entry-card${birthday ? " is-birthday" : ""}" type="button" data-occurrence-key="${escapeHtml(occurrence.occurrenceKey)}">
+    <span class="entry-date"><strong>${date.getDate()}</strong><small>${escapeHtml(new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date))}</small></span>
+    <span><strong>${escapeHtml(occurrence.title)}</strong><span class="entry-card-meta${birthday ? " is-birthday" : ""}">${birthday ? "★ " : ""}${escapeHtml(meta || TYPE_LABELS[occurrence.type])}</span></span>
+    <span class="entry-card-amount">${occurrence.type === "task" ? "" : "−"}${escapeHtml(amount)}</span>
+  </button>`;
 }
 
 function handleCalendarClick(event) {
@@ -752,14 +777,17 @@ function signedMoney(value, sign) {
   return `${sign}${formatMoney(Math.abs(Number(value || 0)))}`;
 }
 
-function calendarDayLabel(date, count) {
+function calendarDayLabel(date, count, birthdayCount = 0) {
   const label = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(date);
-  return count ? `${label}, записей: ${count}` : label;
+  const entries = count ? `, записей: ${count}` : "";
+  const birthdays = birthdayCount ? `, дней рождения: ${birthdayCount}` : "";
+  return `${label}${entries}${birthdays}`;
 }
 
 function categoryName(id) { return snapshot.categories.find((item) => item.id === id)?.name || ""; }
 function accountName(id) { return snapshot.accounts.find((item) => item.id === id)?.name || ""; }
 function firstCategoryId(type) { return snapshot.categories.find((item) => item.type === type)?.id || ""; }
+function isBirthdayOccurrence(item) { return item.type === "task" && item.categoryId === BIRTHDAY_CATEGORY_ID; }
 function compareAccounts(a, b) {
   const aIndex = ACCOUNT_ORDER.indexOf(a.id);
   const bIndex = ACCOUNT_ORDER.indexOf(b.id);

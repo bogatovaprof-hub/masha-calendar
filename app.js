@@ -9,6 +9,7 @@ import {
   putOne
 } from "./db.js";
 import {
+  addDays,
   describeRecurrence,
   expandEntries,
   formatLongDate,
@@ -18,6 +19,7 @@ import {
 
 const TYPE_LABELS = Object.freeze({ task: "Задача", income: "Поступление", expense: "Расход", payment: "Обязательный платёж" });
 const TYPE_GROUP_LABELS = Object.freeze({ task: "Задачи", income: "Поступления", expense: "Расходы", payment: "Обязательные платежи" });
+const ACCOUNT_ORDER = Object.freeze(["account-sber", "account-tbank", "account-credit-card", "account-loan-1", "account-loan-2"]);
 
 const elements = {};
 const dialogOpeners = new WeakMap();
@@ -64,7 +66,7 @@ function cacheElements() {
     "accountList", "categoryGroups", "appVersion", "fatalError", "fatalErrorMessage", "retryButton",
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
-    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryCategory", "financialFields", "accountField", "entryAccount", "entryAmount", "entryNote",
+    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryCategory", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
     "extraFieldGrid", "openNoteButton", "noteSummary", "openRepeatButton", "repeatSummary", "noteDialog",
     "noteDoneButton", "repeatDialog", "repeatDoneButton", "recurrenceError",
     "repeatBox", "repeatFrequency", "repeatIntervalField", "repeatInterval", "repeatIntervalUnit", "weekDaysField",
@@ -136,12 +138,17 @@ function renderAll() {
 function renderMonthSummary() {
   const occurrences = monthOccurrences();
   const income = sumOccurrences(occurrences, "income");
-  const payments = sumOccurrences(occurrences, "payment");
+  const monthPayments = sumOccurrences(occurrences, "payment");
   const expenses = sumOccurrences(occurrences, "expense");
+  const paymentWindowEnd = addDays(selectedDate, 13);
+  const upcomingPayments = sumOccurrences(
+    expandEntries(snapshot.entries, snapshot.seriesExceptions, selectedDate, paymentWindowEnd),
+    "payment"
+  );
   elements.monthIncomeAmount.textContent = signedMoney(income, "+");
-  elements.monthPaymentAmount.textContent = signedMoney(payments, "−");
+  elements.monthPaymentAmount.textContent = signedMoney(upcomingPayments, "−");
   elements.monthExpenseAmount.textContent = signedMoney(expenses, "−");
-  elements.monthFreeAmount.textContent = formatMoney(income - payments - expenses);
+  elements.monthFreeAmount.textContent = formatMoney(income - monthPayments - expenses);
 }
 
 function renderFinance() {
@@ -150,16 +157,8 @@ function renderFinance() {
   elements.paymentCalendarMonth.textContent = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long" }).format(activeMonth));
 
   const accountGradients = ["account-plum", "account-mint", "account-rose", "account-gold", "account-blue"];
-  const accountOrder = ["account-sber", "account-tbank", "account-credit-card", "account-loan-1", "account-loan-2"];
   elements.financeAccountStrip.innerHTML = [...snapshot.accounts]
-    .sort((a, b) => {
-      const aIndex = accountOrder.indexOf(a.id);
-      const bIndex = accountOrder.indexOf(b.id);
-      if (aIndex === -1 && bIndex === -1) return a.name.localeCompare(b.name, "ru");
-      if (aIndex === -1) return 1;
-      if (bIndex === -1) return -1;
-      return aIndex - bIndex;
-    })
+    .sort(compareAccounts)
     .map((account, index) => `<article class="finance-account ${accountGradients[index % accountGradients.length]}">
       <span>${escapeHtml(account.name)}</span><strong>${escapeHtml(formatMoney(account.value))}</strong>
     </article>`).join("");
@@ -196,7 +195,7 @@ function renderFoundation() {
   elements.accountCount.textContent = String(snapshot.accounts.length);
   elements.categoryCount.textContent = String(snapshot.categories.length);
   elements.entryCount.textContent = String(snapshot.entries.length);
-  const accounts = [...snapshot.accounts].sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  const accounts = [...snapshot.accounts].sort(compareAccounts);
   elements.accountList.innerHTML = accounts.map((account) => `
     <article class="account-row">
       <div><strong>${escapeHtml(account.name)}</strong><br><span>${account.valueMode === "debt" ? "Задолженность" : "Остаток"}</span></div>
@@ -388,13 +387,14 @@ function updateTypeFields(preferredCategory = elements.entryCategory.value, pref
   elements.entryCategory.innerHTML = categories.map((category) => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("");
   if (categories.some((item) => item.id === preferredCategory)) elements.entryCategory.value = preferredCategory;
   syncOutgoingTypeFromCategory();
-  const accounts = [...snapshot.accounts].sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  const accounts = [...snapshot.accounts].sort(compareAccounts);
   elements.entryAccount.innerHTML = accounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)}</option>`).join("");
   if (accounts.some((item) => item.id === preferredAccount)) elements.entryAccount.value = preferredAccount;
   const isTask = entryMode === "task";
   elements.financialFields.classList.toggle("is-hidden", isTask);
   elements.accountField.classList.toggle("is-hidden", isTask);
   elements.entryDateLabel.textContent = entryMode === "outgoing" ? "Дата первого платежа" : entryMode === "income" ? "Дата поступления" : "Дата";
+  elements.entryAccountLabel.textContent = entryMode === "income" ? "Счёт зачисления" : "Счёт списания";
 }
 
 function handleEntryModeClick(event) {
@@ -429,7 +429,7 @@ function syncRecurrenceFields() {
   elements.monthModeField.classList.toggle("is-hidden", frequency !== "monthly");
   elements.repeatEndDateField.classList.toggle("is-hidden", !repeated || elements.repeatEndMode.value !== "date");
   elements.repeatEndCountField.classList.toggle("is-hidden", !repeated || elements.repeatEndMode.value !== "count");
-  elements.repeatIntervalUnit.textContent = ({ daily: "дн.", weekly: "нед.", monthly: "мес.", yearly: "г." })[frequency] || "";
+  elements.repeatIntervalUnit.textContent = ({ daily: "кал. дн.", workdays: "раб. дн.", weekly: "нед.", monthly: "мес.", yearly: "г." })[frequency] || "";
   updateExtraSummaries();
 }
 
@@ -760,6 +760,14 @@ function calendarDayLabel(date, count) {
 function categoryName(id) { return snapshot.categories.find((item) => item.id === id)?.name || ""; }
 function accountName(id) { return snapshot.accounts.find((item) => item.id === id)?.name || ""; }
 function firstCategoryId(type) { return snapshot.categories.find((item) => item.type === type)?.id || ""; }
+function compareAccounts(a, b) {
+  const aIndex = ACCOUNT_ORDER.indexOf(a.id);
+  const bIndex = ACCOUNT_ORDER.indexOf(b.id);
+  if (aIndex === -1 && bIndex === -1) return a.name.localeCompare(b.name, "ru");
+  if (aIndex === -1) return 1;
+  if (bIndex === -1) return -1;
+  return aIndex - bIndex;
+}
 function invalid(message, field) { return { ok: false, message, field }; }
 
 function showFormError(message) {

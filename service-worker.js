@@ -1,4 +1,4 @@
-const CACHE_NAME = "masha-calendar-shell-v2-6";
+const CACHE_NAME = "masha-calendar-shell-v2-7";
 const APP_SHELL = [
   "./",
   "./index.html",

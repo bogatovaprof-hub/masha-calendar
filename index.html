@@ -38,7 +38,7 @@
           </div>
           <div class="month-summary-grid">
             <article><span>Поступления</span><strong id="monthIncomeAmount">+0 ₽</strong></article>
-            <article><span>Платежи</span><strong id="monthPaymentAmount">−0 ₽</strong></article>
+            <article><span>Платежи · 14 дней</span><strong id="monthPaymentAmount">−0 ₽</strong></article>
             <article><span>Расходы</span><strong id="monthExpenseAmount">−0 ₽</strong></article>
           </div>
         </section>
@@ -243,7 +243,7 @@
           </div>
 
           <label class="field reference-field account-field is-hidden" id="accountField">
-            <span>Счёт списания</span>
+            <span id="entryAccountLabel">Счёт списания</span>
             <select id="entryAccount" name="accountId"></select>
           </label>
 
@@ -291,7 +291,8 @@
             <span>Периодичность</span>
             <select id="repeatFrequency" name="frequency">
               <option value="none">Не повторять</option>
-              <option value="daily">По дням</option>
+              <option value="daily">По календарным дням</option>
+              <option value="workdays">По рабочим дням</option>
               <option value="weekly">По неделям</option>
               <option value="monthly">По месяцам</option>
               <option value="yearly">По годам</option>

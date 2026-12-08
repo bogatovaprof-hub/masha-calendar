@@ -2,7 +2,7 @@ const DAY_MS = 86400000;
 const WEEKDAY_SHORT = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 
 export function normalizeRecurrence(value = {}) {
-  const frequency = ["daily", "weekly", "monthly", "yearly"].includes(value.frequency)
+  const frequency = ["daily", "workdays", "weekly", "monthly", "yearly"].includes(value.frequency)
     ? value.frequency
     : "none";
   const interval = clampInteger(value.interval, 1, 999, 1);
@@ -82,7 +82,9 @@ export function describeRecurrence(value) {
 
   let text = "";
   if (recurrence.frequency === "daily") {
-    text = recurrence.interval === 1 ? "Каждый день" : `Каждые ${recurrence.interval} дн.`;
+    text = recurrence.interval === 1 ? "Каждый календарный день" : `Каждые ${recurrence.interval} кал. дн.`;
+  } else if (recurrence.frequency === "workdays") {
+    text = recurrence.interval === 1 ? "Каждый рабочий день" : `Каждые ${recurrence.interval} раб. дн.`;
   } else if (recurrence.frequency === "weekly") {
     const days = recurrence.weekDays.length ? `: ${recurrence.weekDays.map((day) => WEEKDAY_SHORT[day - 1]).join(", ")}` : "";
     text = recurrence.interval === 1 ? `Каждую неделю${days}` : `Каждые ${recurrence.interval} нед.${days}`;
@@ -127,6 +129,14 @@ export function isDateString(value) {
 }
 
 function* recurrenceCandidates(startDate, recurrence) {
+  if (recurrence.frequency === "workdays") {
+    let candidate = isWorkDay(startDate) ? startDate : nextWorkDay(startDate);
+    while (true) {
+      yield candidate;
+      for (let step = 0; step < recurrence.interval; step += 1) candidate = nextWorkDay(candidate);
+    }
+  }
+
   yield startDate;
   if (recurrence.frequency === "daily") {
     for (let index = 1; ; index += 1) yield addDays(startDate, index * recurrence.interval);
@@ -167,6 +177,17 @@ function* recurrenceCandidates(startDate, recurrence) {
       yield formatDate(new Date(Date.UTC(year, month, day)));
     }
   }
+}
+
+function isWorkDay(value) {
+  const day = parseDate(value).getUTCDay();
+  return day >= 1 && day <= 5;
+}
+
+function nextWorkDay(value) {
+  let candidate = addDays(value, 1);
+  while (!isWorkDay(candidate)) candidate = addDays(candidate, 1);
+  return candidate;
 }
 
 function toOccurrence(entry, sourceDate, displayDate, isException, isRecurring) {

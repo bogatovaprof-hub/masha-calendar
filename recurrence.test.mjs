@@ -45,6 +45,18 @@ assert.deepEqual(getOccurrenceDates(entry("2027-01-01", { frequency: "daily", in
   "2027-01-01", "2027-01-03", "2027-01-05", "2027-01-07"
 ]);
 
+assert.deepEqual(getOccurrenceDates(entry("2027-01-08", { frequency: "workdays", interval: 1 }), "2027-01-01", "2027-01-15"), [
+  "2027-01-08", "2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15"
+]);
+
+assert.deepEqual(getOccurrenceDates(entry("2027-01-08", { frequency: "workdays", interval: 2 }), "2027-01-01", "2027-01-20"), [
+  "2027-01-08", "2027-01-12", "2027-01-14", "2027-01-18", "2027-01-20"
+]);
+
+assert.deepEqual(getOccurrenceDates(entry("2027-01-10", { frequency: "workdays", interval: 1, endMode: "count", endCount: 3 }), "2027-01-01", "2027-01-20"), [
+  "2027-01-11", "2027-01-12", "2027-01-13"
+]);
+
 const series = entry("2027-01-01", { frequency: "daily", interval: 1 });
 const expanded = expandEntries([series], [
   { id: "deleted", seriesId: "series-1", occurrenceDate: "2027-01-02", action: "delete" },
@@ -55,8 +67,10 @@ assert.deepEqual(expanded.map((item) => [item.displayDate, item.title]), [
 ]);
 
 assert.equal(normalizeRecurrence({ frequency: "daily", interval: 0 }).interval, 1);
+assert.equal(normalizeRecurrence({ frequency: "workdays" }).frequency, "workdays");
 assert.equal(normalizeRecurrence({ frequency: "weekly", weekDays: [1, 1, 8, 3] }).weekDays.join(","), "1,3");
 assert.match(describeRecurrence({ frequency: "weekly", interval: 1, weekDays: [1, 5] }), /пн, пт/);
+assert.equal(describeRecurrence({ frequency: "workdays", interval: 1 }), "Каждый рабочий день");
 
 const bulkEntries = Array.from({ length: 10000 }, (_, index) => ({
   id: `bulk-${index}`,

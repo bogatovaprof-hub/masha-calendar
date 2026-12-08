@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#76556f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Календарь Маши">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Календарь Маши</title>
+</head>
+<body>
+  <div class="app-shell" id="appShell" aria-busy="true">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Личный календарь</p>
+        <h1>Планы и деньги</h1>
+      </div>
+      <div class="avatar" aria-label="Профиль Маши">М</div>
+    </header>
+
+    <div class="update-banner is-hidden" id="updateBanner" role="status">
+      <span>Доступна новая версия программы</span>
+      <button id="applyUpdateButton" type="button">Обновить</button>
+    </div>
+
+    <main>
+      <section class="view is-active" id="calendarView" aria-labelledby="calendarHeading">
+        <div class="month-toolbar">
+          <button class="icon-button" id="previousMonth" type="button" aria-label="Предыдущий месяц">‹</button>
+          <button class="month-label" id="calendarHeading" type="button" aria-label="Вернуться к текущей дате"></button>
+          <button class="icon-button" id="nextMonth" type="button" aria-label="Следующий месяц">›</button>
+        </div>
+
+        <section class="calendar-card" aria-label="Календарь">
+          <div class="weekdays" aria-hidden="true">
+            <span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span>
+          </div>
+          <div class="calendar-grid" id="calendarGrid"></div>
+        </section>
+
+        <aside class="first-tip is-hidden" id="firstTip">
+          <span>Выберите день и нажмите «Добавить» или центральную кнопку «+».</span>
+          <button type="button" id="closeFirstTip" aria-label="Закрыть подсказку">×</button>
+        </aside>
+
+        <section class="day-panel" aria-labelledby="selectedDayHeading">
+          <div class="day-panel-heading">
+            <div>
+              <p class="eyebrow">Записи на день</p>
+              <h2 id="selectedDayHeading"></h2>
+            </div>
+            <button class="primary-button compact-button" id="addForDayButton" type="button">Добавить</button>
+          </div>
+          <div class="day-entry-list" id="dayEntryList"></div>
+          <p class="day-empty" id="dayEmpty">На этот день записей нет.</p>
+        </section>
+      </section>
+
+      <section class="view" id="dataView" aria-labelledby="dataHeading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Хранится на этом устройстве</p>
+            <h2 id="dataHeading">Локальные данные</h2>
+          </div>
+          <span class="version-badge">Схема <b id="schemaVersion">—</b></span>
+        </div>
+
+        <div class="metric-grid">
+          <article><span>Счета</span><strong id="accountCount">0</strong></article>
+          <article><span>Статьи</span><strong id="categoryCount">0</strong></article>
+          <article><span>Записи</span><strong id="entryCount">0</strong></article>
+        </div>
+
+        <section class="panel">
+          <h2>Начальные счета</h2>
+          <div class="account-list" id="accountList"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Предустановленные статьи</h2>
+          <div class="category-groups" id="categoryGroups"></div>
+        </section>
+      </section>
+
+      <section class="view" id="settingsView" aria-labelledby="settingsHeading">
+        <section class="panel settings-panel">
+          <p class="eyebrow">Программа</p>
+          <h2 id="settingsHeading">Настройки основы</h2>
+          <dl class="info-list">
+            <div><dt>Версия</dt><dd id="appVersion">—</dd></div>
+            <div><dt>Хранилище</dt><dd>IndexedDB</dd></div>
+            <div><dt>Серверная база</dt><dd>Не используется</dd></div>
+            <div><dt>Хранение</dt><dd>Только на этом устройстве</dd></div>
+          </dl>
+        </section>
+
+        <section class="panel help-card">
+          <p class="eyebrow">Установка</p>
+          <h2>Работа без интернета</h2>
+          <p>После первого успешного открытия по HTTPS добавьте программу на главный экран. Данные останутся в браузере этого телефона.</p>
+          <p class="fine-print">Резервные копии будут добавлены на отдельном этапе разработки.</p>
+        </section>
+      </section>
+
+      <section class="fatal-error is-hidden" id="fatalError" role="alert">
+        <h2>Не удалось открыть локальную базу</h2>
+        <p id="fatalErrorMessage"></p>
+        <button type="button" id="retryButton">Повторить</button>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-item is-active" data-view="calendar" type="button"><span aria-hidden="true">▦</span>Календарь</button>
+      <button class="nav-item is-disabled" type="button" disabled><span aria-hidden="true">₽</span>Финансы</button>
+      <button class="add-button" id="globalAddButton" type="button" aria-label="Создать запись">+</button>
+      <button class="nav-item" data-view="data" type="button"><span aria-hidden="true">□</span>Счета</button>
+      <button class="nav-item" data-view="settings" type="button"><span aria-hidden="true">⚙</span>Настройки</button>
+    </nav>
+  </div>
+
+  <dialog class="modal" id="detailDialog" aria-labelledby="detailTitle">
+    <article class="modal-card detail-modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow" id="detailType"></p>
+          <h2 id="detailTitle"></h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="detailDialog" aria-label="Закрыть">×</button>
+      </header>
+      <div class="detail-content" id="detailContent"></div>
+      <footer class="modal-actions detail-actions">
+        <button class="secondary-button" id="editEntryButton" type="button">Изменить</button>
+        <button class="secondary-button" id="copyEntryButton" type="button">Копировать</button>
+        <button class="danger-button" id="deleteEntryButton" type="button">Удалить</button>
+      </footer>
+    </article>
+  </dialog>
+
+  <dialog class="modal" id="entryDialog" aria-labelledby="entryDialogTitle">
+    <article class="modal-card form-modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow" id="entryDialogEyebrow">Новая запись</p>
+          <h2 id="entryDialogTitle">Добавить в календарь</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="entryDialog" aria-label="Закрыть">×</button>
+      </header>
+
+      <form class="entry-form" id="entryForm" novalidate>
+        <div class="form-body">
+          <label class="field">
+            <span>Тип записи</span>
+            <select id="entryType" name="type" required>
+              <option value="task">Задача</option>
+              <option value="income">Поступление</option>
+              <option value="expense">Расход</option>
+              <option value="payment">Платёж</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Название</span>
+            <input id="entryTitle" name="title" type="text" maxlength="100" autocomplete="off" required>
+          </label>
+
+          <label class="field">
+            <span>Дата</span>
+            <input id="entryDate" name="date" type="date" required>
+          </label>
+
+          <label class="field">
+            <span>Статья</span>
+            <select id="entryCategory" name="categoryId"></select>
+          </label>
+
+          <div class="financial-fields is-hidden" id="financialFields">
+            <label class="field">
+              <span>Счёт</span>
+              <select id="entryAccount" name="accountId"></select>
+            </label>
+            <label class="field">
+              <span>Сумма, ₽</span>
+              <input id="entryAmount" name="amount" type="number" min="0.01" max="999999999999.99" step="0.01" inputmode="decimal">
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Заметка</span>
+            <textarea id="entryNote" name="note" maxlength="1000" rows="3"></textarea>
+          </label>
+
+          <fieldset class="repeat-box" id="repeatBox">
+            <legend>Повтор</legend>
+            <label class="field">
+              <span>Периодичность</span>
+              <select id="repeatFrequency" name="frequency">
+                <option value="none">Не повторять</option>
+                <option value="daily">По дням</option>
+                <option value="weekly">По неделям</option>
+                <option value="monthly">По месяцам</option>
+                <option value="yearly">По годам</option>
+              </select>
+            </label>
+
+            <label class="field repeat-dependent is-hidden" id="repeatIntervalField">
+              <span>Интервал</span>
+              <span class="inline-field"><span>Каждые</span><input id="repeatInterval" name="interval" type="number" min="1" max="999" step="1" value="1"><span id="repeatIntervalUnit">дн.</span></span>
+            </label>
+
+            <div class="field is-hidden" id="weekDaysField">
+              <span>Дни недели</span>
+              <div class="weekday-picker">
+                <label><input type="checkbox" name="weekDay" value="1"><span>Пн</span></label>
+                <label><input type="checkbox" name="weekDay" value="2"><span>Вт</span></label>
+                <label><input type="checkbox" name="weekDay" value="3"><span>Ср</span></label>
+                <label><input type="checkbox" name="weekDay" value="4"><span>Чт</span></label>
+                <label><input type="checkbox" name="weekDay" value="5"><span>Пт</span></label>
+                <label><input type="checkbox" name="weekDay" value="6"><span>Сб</span></label>
+                <label><input type="checkbox" name="weekDay" value="7"><span>Вс</span></label>
+              </div>
+            </div>
+
+            <div class="field is-hidden" id="monthModeField">
+              <span>День повтора</span>
+              <label class="radio-row"><input type="radio" name="monthMode" value="dayOfMonth" checked> По номеру выбранного дня</label>
+              <label class="radio-row"><input type="radio" name="monthMode" value="lastDay"> В последний день месяца</label>
+            </div>
+
+            <label class="field repeat-dependent is-hidden" id="repeatEndModeField">
+              <span>Окончание</span>
+              <select id="repeatEndMode" name="endMode">
+                <option value="never">Без даты окончания</option>
+                <option value="date">До даты включительно</option>
+                <option value="count">После количества повторений</option>
+              </select>
+            </label>
+
+            <label class="field is-hidden" id="repeatEndDateField">
+              <span>Дата окончания</span>
+              <input id="repeatEndDate" name="endDate" type="date">
+            </label>
+
+            <label class="field is-hidden" id="repeatEndCountField">
+              <span>Количество повторений</span>
+              <input id="repeatEndCount" name="endCount" type="number" min="1" max="9999" step="1" value="1">
+              <small>Включая первую запись.</small>
+            </label>
+          </fieldset>
+
+          <p class="form-error is-hidden" id="formError" role="alert"></p>
+        </div>
+
+        <footer class="modal-actions form-actions">
+          <button class="secondary-button" type="button" data-close-dialog="entryDialog">Отмена</button>
+          <button class="primary-button" id="saveEntryButton" type="submit">Сохранить</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
+
+  <dialog class="modal scope-modal" id="scopeDialog" aria-labelledby="scopeTitle">
+    <article class="modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Повторяющаяся запись</p>
+          <h2 id="scopeTitle">Что изменить?</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="scopeDialog" aria-label="Закрыть">×</button>
+      </header>
+      <p class="scope-copy" id="scopeCopy">Выберите область действия.</p>
+      <div class="scope-actions">
+        <button class="secondary-button" id="scopeOnlyButton" type="button">Только эту запись</button>
+        <button class="primary-button" id="scopeSeriesButton" type="button">Всю последовательность</button>
+      </div>
+    </article>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

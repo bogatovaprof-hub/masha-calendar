@@ -19,8 +19,9 @@
 }
 
 * { box-sizing: border-box; }
-html { overflow-x: hidden; background: var(--canvas); }
-body { margin: 0; min-height: 100dvh; overflow-x: hidden; color: var(--ink); background: var(--canvas); }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+html { background: var(--canvas); }
+body { margin: 0; color: var(--ink); background: var(--canvas); }
 html.modal-open, body.modal-open { overflow: hidden; }
 button { font: inherit; cursor: pointer; }
 button:focus-visible { outline: 3px solid rgba(118, 85, 111, .28); outline-offset: 2px; }
@@ -28,14 +29,20 @@ button:disabled { cursor: not-allowed; }
 
 .app-shell {
   width: min(100%, 520px);
-  min-height: 100dvh;
+  height: 100dvh;
+  min-height: 0;
   margin: 0 auto;
-  padding: max(12px, env(safe-area-inset-top)) 14px calc(104px + env(safe-area-inset-bottom));
+  padding: max(12px, env(safe-area-inset-top)) 14px 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--paper);
   box-shadow: 0 0 50px rgba(66, 45, 62, .08);
 }
 
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 4px 14px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: 0 0 auto; padding: 8px 4px 14px; }
+.app-shell > main { min-height: 0; flex: 1 1 auto; padding-bottom: calc(92px + env(safe-area-inset-bottom)); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.app-shell > main::-webkit-scrollbar { width: 0; height: 0; }
 .eyebrow { margin: 0 0 4px; color: var(--plum); font-size: .75rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 h1, h2, p { margin-top: 0; }
 h1 { margin-bottom: 0; font-size: clamp(1.55rem, 6vw, 2rem); letter-spacing: -.03em; }
@@ -190,7 +197,7 @@ h2 { margin-bottom: 0; font-size: 1.15rem; letter-spacing: -.02em; }
 
 @media (min-width: 760px) {
   body { padding: 22px 0; }
-  .app-shell { min-height: calc(100dvh - 44px); border-radius: 30px; }
+  .app-shell { height: calc(100dvh - 44px); border-radius: 30px; }
   .bottom-nav { bottom: 22px; border-radius: 0 0 30px 30px; }
 }
 

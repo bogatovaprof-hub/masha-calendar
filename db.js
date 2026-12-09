@@ -1,6 +1,6 @@
 export const DB_NAME = "masha-calendar";
 export const DB_VERSION = 1;
-export const APP_VERSION = "2.4.0-separated-plans-money";
+export const APP_VERSION = "2.5.0-accounts-categories";
 
 export const STORES = Object.freeze({
   accounts: "accounts",

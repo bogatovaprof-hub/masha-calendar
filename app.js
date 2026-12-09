@@ -16,9 +16,17 @@ import {
   isDateString,
   normalizeRecurrence
 } from "./recurrence.js";
+import {
+  accountValueMode,
+  groupExpensesByCategory,
+  isReferenceUsed,
+  parseMoney,
+  summarizeFinance
+} from "./finance.js";
 
 const TYPE_LABELS = Object.freeze({ task: "Задача", income: "Поступление", expense: "Расход", payment: "Обязательный платёж" });
 const TYPE_GROUP_LABELS = Object.freeze({ task: "Задачи", income: "Поступления", expense: "Расходы", payment: "Обязательные платежи" });
+const ACCOUNT_KIND_LABELS = Object.freeze({ bankCard: "Банковская карта", creditCard: "Кредитная карта", loan: "Кредит", cash: "Наличные", other: "Другое" });
 const ACCOUNT_ORDER = Object.freeze(["account-sber", "account-tbank", "account-credit-card", "account-loan-1", "account-loan-2"]);
 const BIRTHDAY_CATEGORY_ID = "category-task-birthday";
 const UPCOMING_PREVIEW_LIMIT = 3;
@@ -37,6 +45,8 @@ let updateRequested = false;
 let showFirstTip = false;
 let showAllUpcoming = false;
 let entryMode = "task";
+let editingAccountId = null;
+let editingCategoryId = null;
 
 document.addEventListener("DOMContentLoaded", init);
 
@@ -64,7 +74,7 @@ function cacheElements() {
     "monthFreeAmount", "monthIncomeAmount", "monthPaymentAmount", "monthExpenseAmount",
     "financeMonthLabel", "financeAccountStrip", "expenseChart", "expenseChartTotal", "expenseChartEmpty",
     "paymentCalendarMonth", "paymentCalendarList", "paymentCalendarEmpty",
-    "closeFirstTip", "globalAddButton", "schemaVersion", "accountCount", "categoryCount", "entryCount",
+    "closeFirstTip", "globalAddButton", "schemaVersion", "addAccountButton", "addCategoryButton",
     "accountList", "categoryGroups", "appVersion", "fatalError", "fatalErrorMessage", "retryButton",
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
@@ -74,7 +84,9 @@ function cacheElements() {
     "repeatBox", "repeatFrequency", "repeatIntervalField", "repeatInterval", "repeatIntervalUnit", "weekDaysField",
     "monthModeField", "repeatEndModeField", "repeatEndMode", "repeatEndDateField", "repeatEndDate",
     "repeatEndCountField", "repeatEndCount", "formError", "saveEntryButton", "scopeDialog", "scopeTitle",
-    "scopeCopy", "scopeOnlyButton", "scopeSeriesButton"
+    "scopeCopy", "scopeOnlyButton", "scopeSeriesButton",
+    "accountDialog", "accountDialogTitle", "accountForm", "accountName", "accountKind", "accountValueLabel", "accountValue", "accountFormError",
+    "categoryDialog", "categoryDialogTitle", "categoryForm", "categoryType", "categoryName", "categoryFormError"
   ].forEach((id) => { elements[id] = document.getElementById(id); });
 }
 
@@ -109,6 +121,13 @@ function bindEvents() {
   elements.deleteEntryButton.addEventListener("click", () => requestScope("delete"));
   elements.scopeOnlyButton.addEventListener("click", () => resolveScope("occurrence"));
   elements.scopeSeriesButton.addEventListener("click", () => resolveScope("series"));
+  elements.addAccountButton.addEventListener("click", () => openAccountForm());
+  elements.accountList.addEventListener("click", handleAccountListClick);
+  elements.accountKind.addEventListener("change", updateAccountValueLabel);
+  elements.accountForm.addEventListener("submit", saveAccountFromForm);
+  elements.addCategoryButton.addEventListener("click", () => openCategoryForm());
+  elements.categoryGroups.addEventListener("click", handleCategoryListClick);
+  elements.categoryForm.addEventListener("submit", saveCategoryFromForm);
 
   document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.view));
@@ -139,18 +158,16 @@ function renderAll() {
 
 function renderMonthSummary() {
   const occurrences = monthOccurrences();
-  const income = sumOccurrences(occurrences, "income");
-  const monthPayments = sumOccurrences(occurrences, "payment");
-  const expenses = sumOccurrences(occurrences, "expense");
+  const totals = summarizeFinance(occurrences);
   const paymentWindowEnd = addDays(selectedDate, 13);
   const upcomingPayments = sumOccurrences(
     expandEntries(snapshot.entries, snapshot.seriesExceptions, selectedDate, paymentWindowEnd),
     "payment"
   );
-  elements.monthIncomeAmount.textContent = signedMoney(income, "+");
+  elements.monthIncomeAmount.textContent = signedMoney(totals.income, "+");
   elements.monthPaymentAmount.textContent = signedMoney(upcomingPayments, "−");
-  elements.monthExpenseAmount.textContent = signedMoney(expenses, "−");
-  elements.monthFreeAmount.textContent = formatMoney(income - monthPayments - expenses);
+  elements.monthExpenseAmount.textContent = signedMoney(totals.expense, "−");
+  elements.monthFreeAmount.textContent = formatMoney(totals.free);
 }
 
 function renderFinance() {
@@ -166,10 +183,7 @@ function renderFinance() {
     </article>`).join("");
 
   const occurrences = monthOccurrences();
-  const expenses = occurrences.filter((item) => item.type === "expense");
-  const totals = new Map();
-  expenses.forEach((item) => totals.set(item.categoryId, (totals.get(item.categoryId) || 0) + Number(item.amount || 0)));
-  const rows = [...totals.entries()].map(([categoryId, value]) => ({ name: categoryName(categoryId) || "Без статьи", value })).sort((a, b) => b.value - a.value);
+  const rows = groupExpensesByCategory(occurrences, categoryName);
   const total = rows.reduce((sum, item) => sum + item.value, 0);
   const max = Math.max(...rows.map((item) => item.value), 1);
   elements.expenseChartTotal.textContent = formatMoney(total);
@@ -199,19 +213,161 @@ function renderFinance() {
 }
 
 function renderFoundation() {
-  elements.accountCount.textContent = String(snapshot.accounts.length);
-  elements.categoryCount.textContent = String(snapshot.categories.length);
-  elements.entryCount.textContent = String(snapshot.entries.length);
   const accounts = [...snapshot.accounts].sort(compareAccounts);
   elements.accountList.innerHTML = accounts.map((account) => `
     <article class="account-row">
-      <div><strong>${escapeHtml(account.name)}</strong><br><span>${account.valueMode === "debt" ? "Задолженность" : "Остаток"}</span></div>
-      <strong>${formatMoney(account.value)}</strong>
+      <button class="account-main" type="button" data-account-action="edit" data-account-id="${escapeHtml(account.id)}">
+        <span><strong>${escapeHtml(account.name)}</strong><small>${escapeHtml(ACCOUNT_KIND_LABELS[account.kind] || "Другое")} · ${account.valueMode === "debt" ? "Задолженность" : "Остаток"}</small></span>
+        <b>${escapeHtml(formatMoney(account.value))}</b>
+      </button>
+      <button class="row-delete-button" type="button" data-account-action="delete" data-account-id="${escapeHtml(account.id)}" aria-label="Удалить счёт ${escapeHtml(account.name)}">×</button>
     </article>`).join("");
   elements.categoryGroups.innerHTML = Object.entries(TYPE_GROUP_LABELS).map(([type, label]) => {
-    const categories = snapshot.categories.filter((category) => category.type === type);
-    return `<section class="category-group"><h3>${label}</h3><div class="category-chips">${categories.map((category) => `<span class="category-chip">${escapeHtml(category.name)}</span>`).join("")}</div></section>`;
+    const categories = snapshot.categories.filter((category) => category.type === type).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+    const chips = categories.map((category) => category.system
+      ? `<span class="category-chip is-system" title="Базовая статья">${escapeHtml(category.name)}</span>`
+      : `<span class="category-item"><button class="category-chip is-editable" type="button" data-category-action="edit" data-category-id="${escapeHtml(category.id)}">${escapeHtml(category.name)}</button><button class="category-delete-button" type="button" data-category-action="delete" data-category-id="${escapeHtml(category.id)}" aria-label="Удалить статью ${escapeHtml(category.name)}">×</button></span>`
+    ).join("");
+    return `<section class="category-group"><h3>${label}</h3><div class="category-chips">${chips}</div></section>`;
   }).join("");
+}
+
+function handleAccountListClick(event) {
+  const button = event.target.closest("[data-account-action]");
+  if (!button) return;
+  const account = snapshot.accounts.find((item) => item.id === button.dataset.accountId);
+  if (!account) return;
+  if (button.dataset.accountAction === "edit") openAccountForm(account, button);
+  if (button.dataset.accountAction === "delete") deleteAccount(account);
+}
+
+function openAccountForm(account = null, opener = document.activeElement) {
+  editingAccountId = account?.id || null;
+  elements.accountForm.reset();
+  elements.accountFormError.classList.add("is-hidden");
+  elements.accountFormError.textContent = "";
+  elements.accountDialogTitle.textContent = account ? "Изменить счёт" : "Новый счёт";
+  elements.accountName.value = account?.name || "";
+  elements.accountKind.value = account?.kind || "bankCard";
+  elements.accountValue.value = String(account?.value ?? 0);
+  updateAccountValueLabel();
+  openDialog(elements.accountDialog, opener);
+  requestAnimationFrame(() => elements.accountName.focus());
+}
+
+function updateAccountValueLabel() {
+  elements.accountValueLabel.textContent = accountValueMode(elements.accountKind.value) === "debt" ? "Задолженность, ₽" : "Остаток, ₽";
+}
+
+async function saveAccountFromForm(event) {
+  event.preventDefault();
+  const name = elements.accountName.value.trim();
+  const kind = elements.accountKind.value;
+  const value = parseMoney(elements.accountValue.value);
+  if (!name) return showInlineError(elements.accountFormError, "Введите название счёта.");
+  if (!(kind in ACCOUNT_KIND_LABELS)) return showInlineError(elements.accountFormError, "Выберите тип счёта.");
+  if (value === null || Math.abs(value) > 999999999999.99) return showInlineError(elements.accountFormError, "Введите корректную сумму не более 999 999 999 999,99 ₽.");
+  const existing = snapshot.accounts.find((item) => item.id === editingAccountId);
+  const now = new Date().toISOString();
+  const account = {
+    id: existing?.id || createId(),
+    name,
+    kind,
+    valueMode: accountValueMode(kind),
+    value,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now
+  };
+  try {
+    await putOne(STORES.accounts, account);
+    await refreshSnapshot();
+    renderAll();
+    closeDialog(elements.accountDialog);
+  } catch (error) {
+    console.error("Account save failed", error);
+    showInlineError(elements.accountFormError, "Не удалось сохранить счёт. Данные не изменены.");
+  }
+}
+
+async function deleteAccount(account) {
+  if (isReferenceUsed(snapshot, "accountId", account.id)) {
+    window.alert("Этот счёт используется в календарных записях. Сначала выберите для них другой счёт.");
+    return;
+  }
+  if (!window.confirm(`Удалить счёт «${account.name}»? Отменить удаление будет нельзя.`)) return;
+  try {
+    await deleteOne(STORES.accounts, account.id);
+    await refreshSnapshot();
+    renderAll();
+  } catch (error) {
+    console.error("Account delete failed", error);
+    window.alert("Не удалось удалить счёт. Данные не изменены.");
+  }
+}
+
+function handleCategoryListClick(event) {
+  const button = event.target.closest("[data-category-action]");
+  if (!button) return;
+  const category = snapshot.categories.find((item) => item.id === button.dataset.categoryId);
+  if (!category || category.system) return;
+  if (button.dataset.categoryAction === "edit") openCategoryForm(category, button);
+  if (button.dataset.categoryAction === "delete") deleteCategory(category);
+}
+
+function openCategoryForm(category = null, opener = document.activeElement) {
+  editingCategoryId = category?.id || null;
+  elements.categoryForm.reset();
+  elements.categoryFormError.classList.add("is-hidden");
+  elements.categoryFormError.textContent = "";
+  elements.categoryDialogTitle.textContent = category ? "Изменить статью" : "Новая статья";
+  elements.categoryType.value = category?.type || "task";
+  elements.categoryType.disabled = Boolean(category);
+  elements.categoryName.value = category?.name || "";
+  openDialog(elements.categoryDialog, opener);
+  requestAnimationFrame(() => elements.categoryName.focus());
+}
+
+async function saveCategoryFromForm(event) {
+  event.preventDefault();
+  const name = elements.categoryName.value.trim();
+  const existing = snapshot.categories.find((item) => item.id === editingCategoryId);
+  const type = existing?.type || elements.categoryType.value;
+  if (!name) return showInlineError(elements.categoryFormError, "Введите название статьи.");
+  if (!(type in TYPE_LABELS)) return showInlineError(elements.categoryFormError, "Выберите раздел статьи.");
+  const now = new Date().toISOString();
+  const category = {
+    id: existing?.id || createId(),
+    name,
+    type,
+    system: false,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now
+  };
+  try {
+    await putOne(STORES.categories, category);
+    await refreshSnapshot();
+    renderAll();
+    closeDialog(elements.categoryDialog);
+  } catch (error) {
+    console.error("Category save failed", error);
+    showInlineError(elements.categoryFormError, "Не удалось сохранить статью. Данные не изменены.");
+  }
+}
+
+async function deleteCategory(category) {
+  if (isReferenceUsed(snapshot, "categoryId", category.id)) {
+    window.alert("Эта статья используется в календарных записях. Сначала выберите для них другую статью.");
+    return;
+  }
+  if (!window.confirm(`Удалить статью «${category.name}»? Отменить удаление будет нельзя.`)) return;
+  try {
+    await deleteOne(STORES.categories, category.id);
+    await refreshSnapshot();
+    renderAll();
+  } catch (error) {
+    console.error("Category delete failed", error);
+    window.alert("Не удалось удалить статью. Данные не изменены.");
+  }
 }
 
 function renderCalendar() {
@@ -786,7 +942,10 @@ function calendarDayLabel(date, count, birthdayCount = 0) {
 
 function categoryName(id) { return snapshot.categories.find((item) => item.id === id)?.name || ""; }
 function accountName(id) { return snapshot.accounts.find((item) => item.id === id)?.name || ""; }
-function firstCategoryId(type) { return snapshot.categories.find((item) => item.type === type)?.id || ""; }
+function firstCategoryId(type) {
+  if (type === "task" && snapshot.categories.some((item) => item.id === "category-task-personal")) return "category-task-personal";
+  return snapshot.categories.find((item) => item.type === type)?.id || "";
+}
 function isBirthdayOccurrence(item) { return item.type === "task" && item.categoryId === BIRTHDAY_CATEGORY_ID; }
 function compareAccounts(a, b) {
   const aIndex = ACCOUNT_ORDER.indexOf(a.id);
@@ -801,6 +960,11 @@ function invalid(message, field) { return { ok: false, message, field }; }
 function showFormError(message) {
   elements.formError.textContent = message;
   elements.formError.classList.remove("is-hidden");
+}
+
+function showInlineError(element, message) {
+  element.textContent = message;
+  element.classList.remove("is-hidden");
 }
 
 function createId() { return globalThis.crypto?.randomUUID?.() || `entry-${Date.now()}-${Math.random().toString(16).slice(2)}`; }

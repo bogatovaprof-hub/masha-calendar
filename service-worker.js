@@ -1,10 +1,11 @@
-const CACHE_NAME = "masha-calendar-shell-v2-10";
+const CACHE_NAME = "masha-calendar-shell-v2-11";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./db.js",
+  "./finance.js",
   "./recurrence.js",
   "./manifest.webmanifest",
   "./icon-192.png",

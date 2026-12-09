@@ -123,35 +123,34 @@
       <section class="view" id="dataView" aria-labelledby="dataHeading">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Хранится на этом устройстве</p>
-            <h2 id="dataHeading">Локальные данные</h2>
+            <p class="eyebrow">Карты, кредиты и наличные</p>
+            <h2 id="dataHeading">Счета</h2>
           </div>
-          <span class="version-badge">Схема <b id="schemaVersion">—</b></span>
+          <button class="primary-button compact-button" id="addAccountButton" type="button">Добавить</button>
         </div>
-
-        <div class="metric-grid">
-          <article><span>Счета</span><strong id="accountCount">0</strong></article>
-          <article><span>Статьи</span><strong id="categoryCount">0</strong></article>
-          <article><span>Записи</span><strong id="entryCount">0</strong></article>
-        </div>
-
-        <section class="panel">
-          <h2>Начальные счета</h2>
-          <div class="account-list" id="accountList"></div>
-        </section>
-
-        <section class="panel">
-          <h2>Предустановленные статьи</h2>
-          <div class="category-groups" id="categoryGroups"></div>
-        </section>
+        <p class="section-note">Остатки и задолженности меняются вручную.</p>
+        <div class="account-list" id="accountList"></div>
       </section>
 
-      <section class="view" id="settingsView" aria-labelledby="settingsHeading">
+      <section class="view" id="settingsView" aria-label="Настройки">
+        <section class="panel categories-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Для записей календаря</p>
+              <h2>Статьи</h2>
+            </div>
+            <button class="secondary-button compact-button" id="addCategoryButton" type="button">Добавить</button>
+          </div>
+          <p class="section-note">Базовые статьи сохраняются. Свои статьи можно изменять и удалять.</p>
+          <div class="category-groups" id="categoryGroups"></div>
+        </section>
+
         <section class="panel settings-panel">
           <p class="eyebrow">Программа</p>
           <h2 id="settingsHeading">Настройки основы</h2>
           <dl class="info-list">
             <div><dt>Версия</dt><dd id="appVersion">—</dd></div>
+            <div><dt>Схема данных</dt><dd id="schemaVersion">—</dd></div>
             <div><dt>Хранилище</dt><dd>IndexedDB</dd></div>
             <div><dt>Серверная база</dt><dd>Не используется</dd></div>
             <div><dt>Хранение</dt><dd>Только на этом устройстве</dd></div>
@@ -382,6 +381,75 @@
         <button class="primary-button" id="scopeSeriesButton" type="button">Всю последовательность</button>
       </div>
     </article>
+  </dialog>
+
+  <dialog class="modal compact-modal" id="accountDialog" aria-labelledby="accountDialogTitle">
+    <form class="modal-card compact-modal-card" id="accountForm" novalidate>
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Счета</p>
+          <h2 id="accountDialogTitle">Новый счёт</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="accountDialog" aria-label="Закрыть">×</button>
+      </header>
+      <div class="subform-body management-form-body">
+        <label class="field">
+          <span>Название</span>
+          <input id="accountName" type="text" maxlength="100" autocomplete="off" required>
+        </label>
+        <label class="field">
+          <span>Тип</span>
+          <select id="accountKind" required>
+            <option value="bankCard">Банковская карта</option>
+            <option value="creditCard">Кредитная карта</option>
+            <option value="loan">Кредит</option>
+            <option value="cash">Наличные</option>
+            <option value="other">Другое</option>
+          </select>
+        </label>
+        <label class="field field-last">
+          <span id="accountValueLabel">Остаток, ₽</span>
+          <input id="accountValue" type="number" min="-999999999999.99" max="999999999999.99" step="0.01" inputmode="decimal" required>
+        </label>
+        <p class="form-error is-hidden" id="accountFormError" role="alert"></p>
+      </div>
+      <footer class="modal-actions">
+        <button class="secondary-button" type="button" data-close-dialog="accountDialog">Отмена</button>
+        <button class="primary-button" type="submit">Сохранить</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="modal compact-modal" id="categoryDialog" aria-labelledby="categoryDialogTitle">
+    <form class="modal-card compact-modal-card" id="categoryForm" novalidate>
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Своя статья</p>
+          <h2 id="categoryDialogTitle">Новая статья</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="categoryDialog" aria-label="Закрыть">×</button>
+      </header>
+      <div class="subform-body management-form-body">
+        <label class="field">
+          <span>Раздел</span>
+          <select id="categoryType" required>
+            <option value="task">Задачи</option>
+            <option value="income">Поступления</option>
+            <option value="expense">Расходы</option>
+            <option value="payment">Обязательные платежи</option>
+          </select>
+        </label>
+        <label class="field field-last">
+          <span>Название</span>
+          <input id="categoryName" type="text" maxlength="100" autocomplete="off" required>
+        </label>
+        <p class="form-error is-hidden" id="categoryFormError" role="alert"></p>
+      </div>
+      <footer class="modal-actions">
+        <button class="secondary-button" type="button" data-close-dialog="categoryDialog">Отмена</button>
+        <button class="primary-button" type="submit">Сохранить</button>
+      </footer>
+    </form>
   </dialog>
 
   <script type="module" src="app.js"></script>

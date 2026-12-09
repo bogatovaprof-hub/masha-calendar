@@ -33,12 +33,12 @@
       <section class="view is-active" id="calendarView" aria-labelledby="calendarHeading">
         <section class="month-summary" aria-label="Итоги месяца">
           <div class="month-summary-total">
-            <span>Свободно до конца месяца</span>
+            <span id="monthFreeLabel">Свободно до конца месяца</span>
             <strong id="monthFreeAmount">0 ₽</strong>
           </div>
           <div class="month-summary-grid">
             <article><span>Поступления</span><strong id="monthIncomeAmount">+0 ₽</strong></article>
-            <article><span>Платежи · 14 дней</span><strong id="monthPaymentAmount">−0 ₽</strong></article>
+            <article><span>Обязательные · 14 дней</span><strong id="monthPaymentAmount">−0 ₽</strong></article>
             <article><span>Расходы</span><strong id="monthExpenseAmount">−0 ₽</strong></article>
           </div>
         </section>
@@ -100,6 +100,10 @@
         </div>
 
         <div class="finance-account-strip" id="financeAccountStrip" aria-label="Счета"></div>
+        <div class="finance-account-filter is-hidden" id="financeAccountFilter" role="status">
+          <span id="financeAccountFilterName"></span>
+          <button class="text-button" id="resetFinanceAccountFilter" type="button">Все счета</button>
+        </div>
 
         <section class="finance-panel" aria-labelledby="expenseChartHeading">
           <div class="finance-panel-heading">
@@ -123,28 +127,44 @@
       <section class="view" id="dataView" aria-labelledby="dataHeading">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Карты, кредиты и наличные</p>
-            <h2 id="dataHeading">Счета</h2>
+            <p class="eyebrow">Данные для календаря</p>
+            <h2 id="dataHeading">Справочники</h2>
           </div>
-          <button class="primary-button compact-button" id="addAccountButton" type="button">Добавить</button>
         </div>
-        <p class="section-note">Остатки и задолженности меняются вручную.</p>
-        <div class="account-list" id="accountList"></div>
+
+        <section class="panel directory-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Карты, кредиты и наличные</p><h2>Счета</h2></div>
+            <button class="primary-button compact-button" id="addAccountButton" type="button">Добавить</button>
+          </div>
+          <p class="section-note">Остатки и задолженности меняются вручную.</p>
+          <div class="account-list" id="accountList"></div>
+        </section>
+
+        <section class="panel directory-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Поступления и списания</p><h2>Финансовые статьи</h2></div>
+            <button class="secondary-button compact-button" id="addFinanceCategoryButton" type="button">Добавить</button>
+          </div>
+          <div class="category-groups" id="financialCategoryGroups"></div>
+        </section>
+
+        <section class="panel directory-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Для группировки дел</p><h2>Категории задач</h2></div>
+            <button class="secondary-button compact-button" id="addTaskCategoryButton" type="button">Добавить</button>
+          </div>
+          <div class="category-groups" id="taskCategoryGroups"></div>
+        </section>
+
+        <section class="panel directory-panel">
+          <div class="panel-heading"><div><p class="eyebrow">Дополнительный признак</p><h2>Метки задач</h2></div></div>
+          <p class="section-note">Метка не заменяет категорию и может использоваться вместе с ней.</p>
+          <div class="task-tag-list" id="taskTagList"></div>
+        </section>
       </section>
 
       <section class="view" id="settingsView" aria-label="Настройки">
-        <section class="panel categories-panel">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">Для записей календаря</p>
-              <h2>Статьи</h2>
-            </div>
-            <button class="secondary-button compact-button" id="addCategoryButton" type="button">Добавить</button>
-          </div>
-          <p class="section-note">Базовые статьи сохраняются. Свои статьи можно изменять и удалять.</p>
-          <div class="category-groups" id="categoryGroups"></div>
-        </section>
-
         <section class="panel settings-panel">
           <p class="eyebrow">Программа</p>
           <h2 id="settingsHeading">Настройки основы</h2>
@@ -176,7 +196,7 @@
       <button class="nav-item is-active" data-view="calendar" type="button"><span aria-hidden="true">▦</span>Календарь</button>
       <button class="nav-item" data-view="finance" type="button"><span aria-hidden="true">₽</span>Финансы</button>
       <button class="add-button" id="globalAddButton" type="button" aria-label="Создать запись"><span aria-hidden="true">+</span></button>
-      <button class="nav-item" data-view="data" type="button"><span aria-hidden="true">□</span>Счета</button>
+      <button class="nav-item" data-view="data" type="button"><span aria-hidden="true">☷</span>Списки</button>
       <button class="nav-item" data-view="settings" type="button"><span aria-hidden="true">⚙</span>Настройки</button>
     </nav>
   </div>
@@ -237,8 +257,13 @@
           </div>
 
           <label class="field reference-field">
-            <span>Статья</span>
+            <span id="entryCategoryLabel">Статья</span>
             <select id="entryCategory" name="categoryId"></select>
+          </label>
+
+          <label class="field reference-field" id="taskTagField">
+            <span>Метка задачи</span>
+            <select id="entryTaskTag" name="taskTagId"></select>
           </label>
 
           <label class="field reference-field">
@@ -424,13 +449,13 @@
     <form class="modal-card compact-modal-card" id="categoryForm" novalidate>
       <header class="modal-header">
         <div>
-          <p class="eyebrow">Своя статья</p>
+          <p class="eyebrow" id="categoryDialogEyebrow">Своя статья</p>
           <h2 id="categoryDialogTitle">Новая статья</h2>
         </div>
         <button class="modal-close" type="button" data-close-dialog="categoryDialog" aria-label="Закрыть">×</button>
       </header>
       <div class="subform-body management-form-body">
-        <label class="field">
+        <label class="field" id="categoryTypeField">
           <span>Раздел</span>
           <select id="categoryType" required>
             <option value="task">Задачи</option>

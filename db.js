@@ -1,10 +1,11 @@
 export const DB_NAME = "masha-calendar";
-export const DB_VERSION = 1;
-export const APP_VERSION = "2.5.0-accounts-categories";
+export const DB_VERSION = 2;
+export const APP_VERSION = "2.6.0-directories-account-filter";
 
 export const STORES = Object.freeze({
   accounts: "accounts",
   categories: "categories",
+  taskTags: "taskTags",
   entries: "entries",
   seriesExceptions: "seriesExceptions",
   settings: "settings",
@@ -21,7 +22,6 @@ const DEFAULT_ACCOUNTS = Object.freeze([
 
 const DEFAULT_CATEGORIES = Object.freeze([
   { id: "category-task-personal", name: "Личное", type: "task", system: true },
-  { id: "category-task-birthday", name: "День рождения", type: "task", system: true },
   { id: "category-income-advance", name: "Аванс", type: "income", system: true },
   { id: "category-income-salary", name: "Зарплата", type: "income", system: true },
   { id: "category-income-bonus", name: "Премия", type: "income", system: true },
@@ -36,6 +36,14 @@ const DEFAULT_CATEGORIES = Object.freeze([
   { id: "category-payment-card", name: "Кредитная карта", type: "payment", system: true },
   { id: "category-payment-other", name: "Прочие обязательные платежи", type: "payment", system: true }
 ]);
+
+const DEFAULT_TASK_TAGS = Object.freeze([
+  { id: "task-tag-important-date", name: "Важная дата", marker: "★", system: true }
+]);
+
+const LEGACY_BIRTHDAY_CATEGORY_ID = "category-task-birthday";
+const PERSONAL_CATEGORY_ID = "category-task-personal";
+const IMPORTANT_DATE_TAG_ID = "task-tag-important-date";
 
 let databasePromise = null;
 
@@ -53,6 +61,8 @@ export function openDatabase() {
 
       const categories = ensureStore(database, transaction, STORES.categories, { keyPath: "id" });
       ensureIndex(categories, "type", "type");
+
+      ensureStore(database, transaction, STORES.taskTags, { keyPath: "id" });
 
       const entries = ensureStore(database, transaction, STORES.entries, { keyPath: "id" });
       ensureIndex(entries, "date", "date");
@@ -86,14 +96,16 @@ export async function initializeDatabase() {
     const now = new Date().toISOString();
     const accounts = DEFAULT_ACCOUNTS.map((item) => ({ ...item, createdAt: now, updatedAt: now }));
     const categories = DEFAULT_CATEGORIES.map((item) => ({ ...item, createdAt: now, updatedAt: now }));
+    const taskTags = DEFAULT_TASK_TAGS.map((item) => ({ ...item, createdAt: now, updatedAt: now }));
     const database = await openDatabase();
     const transaction = database.transaction(
-      [STORES.accounts, STORES.categories, STORES.settings, STORES.metadata],
+      [STORES.accounts, STORES.categories, STORES.taskTags, STORES.settings, STORES.metadata],
       "readwrite"
     );
 
     accounts.forEach((item) => transaction.objectStore(STORES.accounts).put(item));
     categories.forEach((item) => transaction.objectStore(STORES.categories).put(item));
+    taskTags.forEach((item) => transaction.objectStore(STORES.taskTags).put(item));
     transaction.objectStore(STORES.settings).put({ key: "onboardingDismissed", value: false });
     transaction.objectStore(STORES.metadata).put({ key: "schemaVersion", value: DB_VERSION });
     transaction.objectStore(STORES.metadata).put({ key: "appVersion", value: APP_VERSION });
@@ -101,27 +113,24 @@ export async function initializeDatabase() {
     transaction.objectStore(STORES.metadata).put({ key: "initialized", value: true });
     await transactionDone(transaction);
   } else {
-    const birthdayCategory = DEFAULT_CATEGORIES.find((item) => item.id === "category-task-birthday");
-    const existingBirthdayCategory = await getOne(STORES.categories, birthdayCategory.id);
-    if (!existingBirthdayCategory) {
-      const now = new Date().toISOString();
-      await putOne(STORES.categories, { ...birthdayCategory, createdAt: now, updatedAt: now });
-    }
+    await migrateLegacyBirthdayData();
+    await putOne(STORES.metadata, { key: "schemaVersion", value: DB_VERSION });
     await putOne(STORES.metadata, { key: "appVersion", value: APP_VERSION });
   }
   return getFoundationSnapshot();
 }
 
 export async function getFoundationSnapshot() {
-  const [accounts, categories, entries, seriesExceptions, settings, metadata] = await Promise.all([
+  const [accounts, categories, taskTags, entries, seriesExceptions, settings, metadata] = await Promise.all([
     getAll(STORES.accounts),
     getAll(STORES.categories),
+    getAll(STORES.taskTags),
     getAll(STORES.entries),
     getAll(STORES.seriesExceptions),
     getAll(STORES.settings),
     getAll(STORES.metadata)
   ]);
-  return { accounts, categories, entries, seriesExceptions, settings, metadata };
+  return { accounts, categories, taskTags, entries, seriesExceptions, settings, metadata };
 }
 
 export async function getAll(storeName) {
@@ -167,6 +176,47 @@ export async function deleteEntrySeries(entryId) {
     const cursor = request.result;
     if (!cursor) return;
     transaction.objectStore(STORES.seriesExceptions).delete(cursor.primaryKey);
+    cursor.continue();
+  };
+  await transactionDone(transaction);
+}
+
+async function migrateLegacyBirthdayData() {
+  const database = await openDatabase();
+  const transaction = database.transaction(
+    [STORES.categories, STORES.taskTags, STORES.entries, STORES.seriesExceptions],
+    "readwrite"
+  );
+  const now = new Date().toISOString();
+  const taskTagStore = transaction.objectStore(STORES.taskTags);
+  const taskTagRequest = taskTagStore.get(IMPORTANT_DATE_TAG_ID);
+  taskTagRequest.onsuccess = () => {
+    if (!taskTagRequest.result) taskTagStore.put({ ...DEFAULT_TASK_TAGS[0], createdAt: now, updatedAt: now });
+  };
+  transaction.objectStore(STORES.categories).delete(LEGACY_BIRTHDAY_CATEGORY_ID);
+
+  const entries = transaction.objectStore(STORES.entries).openCursor();
+  entries.onsuccess = () => {
+    const cursor = entries.result;
+    if (!cursor) return;
+    if (cursor.value.type === "task" && cursor.value.categoryId === LEGACY_BIRTHDAY_CATEGORY_ID) {
+      cursor.update({ ...cursor.value, categoryId: PERSONAL_CATEGORY_ID, taskTagId: IMPORTANT_DATE_TAG_ID, updatedAt: now });
+    }
+    cursor.continue();
+  };
+
+  const exceptions = transaction.objectStore(STORES.seriesExceptions).openCursor();
+  exceptions.onsuccess = () => {
+    const cursor = exceptions.result;
+    if (!cursor) return;
+    const item = cursor.value;
+    if (item.action === "modify" && item.data?.type === "task" && item.data.categoryId === LEGACY_BIRTHDAY_CATEGORY_ID) {
+      cursor.update({
+        ...item,
+        data: { ...item.data, categoryId: PERSONAL_CATEGORY_ID, taskTagId: IMPORTANT_DATE_TAG_ID },
+        updatedAt: now
+      });
+    }
     cursor.continue();
   };
   await transactionDone(transaction);

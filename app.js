@@ -18,6 +18,7 @@ import {
 } from "./recurrence.js";
 import {
   accountValueMode,
+  filterOccurrencesByAccount,
   groupExpensesByCategory,
   isReferenceUsed,
   parseMoney,
@@ -28,7 +29,7 @@ const TYPE_LABELS = Object.freeze({ task: "Задача", income: "Поступ�
 const TYPE_GROUP_LABELS = Object.freeze({ task: "Задачи", income: "Поступления", expense: "Расходы", payment: "Обязательные платежи" });
 const ACCOUNT_KIND_LABELS = Object.freeze({ bankCard: "Банковская карта", creditCard: "Кредитная карта", loan: "Кредит", cash: "Наличные", other: "Другое" });
 const ACCOUNT_ORDER = Object.freeze(["account-sber", "account-tbank", "account-credit-card", "account-loan-1", "account-loan-2"]);
-const BIRTHDAY_CATEGORY_ID = "category-task-birthday";
+const IMPORTANT_DATE_TAG_ID = "task-tag-important-date";
 const UPCOMING_PREVIEW_LIMIT = 3;
 
 const elements = {};
@@ -47,6 +48,8 @@ let showAllUpcoming = false;
 let entryMode = "task";
 let editingAccountId = null;
 let editingCategoryId = null;
+let categoryFormScope = "finance";
+let selectedFinanceAccountId = null;
 
 document.addEventListener("DOMContentLoaded", init);
 
@@ -71,14 +74,14 @@ function cacheElements() {
   [
     "appShell", "appHeaderTitle", "appHeaderSubtitle", "updateBanner", "applyUpdateButton", "previousMonth", "nextMonth", "calendarHeading",
     "calendarGrid", "selectedDayHeading", "addForDayButton", "showAllEntriesButton", "dayEntryList", "taskEntryList", "taskEmpty", "upcomingPaymentList", "upcomingPaymentEmpty", "firstTip",
-    "monthFreeAmount", "monthIncomeAmount", "monthPaymentAmount", "monthExpenseAmount",
-    "financeMonthLabel", "financeAccountStrip", "expenseChart", "expenseChartTotal", "expenseChartEmpty",
+    "monthFreeLabel", "monthFreeAmount", "monthIncomeAmount", "monthPaymentAmount", "monthExpenseAmount",
+    "financeMonthLabel", "financeAccountStrip", "financeAccountFilter", "financeAccountFilterName", "resetFinanceAccountFilter", "expenseChart", "expenseChartTotal", "expenseChartEmpty",
     "paymentCalendarMonth", "paymentCalendarList", "paymentCalendarEmpty",
-    "closeFirstTip", "globalAddButton", "schemaVersion", "addAccountButton", "addCategoryButton",
-    "accountList", "categoryGroups", "appVersion", "fatalError", "fatalErrorMessage", "retryButton",
+    "closeFirstTip", "globalAddButton", "schemaVersion", "addAccountButton", "addFinanceCategoryButton", "addTaskCategoryButton",
+    "accountList", "financialCategoryGroups", "taskCategoryGroups", "taskTagList", "appVersion", "fatalError", "fatalErrorMessage", "retryButton",
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
-    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryCategory", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
+    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryCategoryLabel", "entryCategory", "taskTagField", "entryTaskTag", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
     "extraFieldGrid", "openNoteButton", "noteSummary", "openRepeatButton", "repeatSummary", "noteDialog",
     "noteDoneButton", "repeatDialog", "repeatDoneButton", "recurrenceError",
     "repeatBox", "repeatFrequency", "repeatIntervalField", "repeatInterval", "repeatIntervalUnit", "weekDaysField",
@@ -86,7 +89,7 @@ function cacheElements() {
     "repeatEndCountField", "repeatEndCount", "formError", "saveEntryButton", "scopeDialog", "scopeTitle",
     "scopeCopy", "scopeOnlyButton", "scopeSeriesButton",
     "accountDialog", "accountDialogTitle", "accountForm", "accountName", "accountKind", "accountValueLabel", "accountValue", "accountFormError",
-    "categoryDialog", "categoryDialogTitle", "categoryForm", "categoryType", "categoryName", "categoryFormError"
+    "categoryDialog", "categoryDialogEyebrow", "categoryDialogTitle", "categoryForm", "categoryTypeField", "categoryType", "categoryName", "categoryFormError"
   ].forEach((id) => { elements[id] = document.getElementById(id); });
 }
 
@@ -97,6 +100,8 @@ function bindEvents() {
   elements.calendarGrid.addEventListener("click", handleCalendarClick);
   elements.dayEntryList.addEventListener("click", handleEntryCardClick);
   elements.paymentCalendarList.addEventListener("click", handleEntryCardClick);
+  elements.financeAccountStrip.addEventListener("click", handleFinanceAccountFilter);
+  elements.resetFinanceAccountFilter.addEventListener("click", resetFinanceAccountFilter);
   elements.addForDayButton.addEventListener("click", () => openCreateForm(selectedDate, elements.addForDayButton));
   elements.showAllEntriesButton.addEventListener("click", () => { showAllUpcoming = !showAllUpcoming; renderSelectedDay(); });
   elements.globalAddButton.addEventListener("click", () => openCreateForm(toDateString(new Date()), elements.globalAddButton));
@@ -125,8 +130,10 @@ function bindEvents() {
   elements.accountList.addEventListener("click", handleAccountListClick);
   elements.accountKind.addEventListener("change", updateAccountValueLabel);
   elements.accountForm.addEventListener("submit", saveAccountFromForm);
-  elements.addCategoryButton.addEventListener("click", () => openCategoryForm());
-  elements.categoryGroups.addEventListener("click", handleCategoryListClick);
+  elements.addFinanceCategoryButton.addEventListener("click", () => openCategoryForm(null, elements.addFinanceCategoryButton, "finance"));
+  elements.addTaskCategoryButton.addEventListener("click", () => openCategoryForm(null, elements.addTaskCategoryButton, "task"));
+  elements.financialCategoryGroups.addEventListener("click", handleCategoryListClick);
+  elements.taskCategoryGroups.addEventListener("click", handleCategoryListClick);
   elements.categoryForm.addEventListener("submit", saveCategoryFromForm);
 
   document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
@@ -168,6 +175,9 @@ function renderMonthSummary() {
   elements.monthPaymentAmount.textContent = signedMoney(upcomingPayments, "−");
   elements.monthExpenseAmount.textContent = signedMoney(totals.expense, "−");
   elements.monthFreeAmount.textContent = formatMoney(totals.free);
+  const monthEnd = new Date(activeMonth.getFullYear(), activeMonth.getMonth() + 1, 0);
+  const monthEndLabel = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(monthEnd).replace(/\s*г\.$/, "");
+  elements.monthFreeLabel.textContent = `Свободно до ${monthEndLabel}`;
 }
 
 function renderFinance() {
@@ -175,14 +185,19 @@ function renderFinance() {
   elements.financeMonthLabel.textContent = monthLabel;
   elements.paymentCalendarMonth.textContent = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long" }).format(activeMonth));
 
+  if (selectedFinanceAccountId && !snapshot.accounts.some((account) => account.id === selectedFinanceAccountId)) selectedFinanceAccountId = null;
   const accountGradients = ["account-plum", "account-mint", "account-rose", "account-gold", "account-blue"];
   elements.financeAccountStrip.innerHTML = [...snapshot.accounts]
     .sort(compareAccounts)
-    .map((account, index) => `<article class="finance-account ${accountGradients[index % accountGradients.length]}">
+    .map((account, index) => `<button class="finance-account ${accountGradients[index % accountGradients.length]}${account.id === selectedFinanceAccountId ? " is-selected" : ""}" type="button" data-finance-account-id="${escapeHtml(account.id)}" aria-pressed="${String(account.id === selectedFinanceAccountId)}">
       <span>${escapeHtml(account.name)}</span><strong>${escapeHtml(formatMoney(account.value))}</strong>
-    </article>`).join("");
+    </button>`).join("");
 
-  const occurrences = monthOccurrences();
+  const selectedAccount = snapshot.accounts.find((account) => account.id === selectedFinanceAccountId);
+  elements.financeAccountFilter.classList.toggle("is-hidden", !selectedAccount);
+  elements.financeAccountFilterName.textContent = selectedAccount ? `Показаны операции: ${selectedAccount.name}` : "";
+
+  const occurrences = filterOccurrencesByAccount(monthOccurrences(), selectedFinanceAccountId);
   const rows = groupExpensesByCategory(occurrences, categoryName);
   const total = rows.reduce((sum, item) => sum + item.value, 0);
   const max = Math.max(...rows.map((item) => item.value), 1);
@@ -212,6 +227,18 @@ function renderFinance() {
   }).join("");
 }
 
+function handleFinanceAccountFilter(event) {
+  const button = event.target.closest("[data-finance-account-id]");
+  if (!button) return;
+  selectedFinanceAccountId = button.dataset.financeAccountId;
+  renderFinance();
+}
+
+function resetFinanceAccountFilter() {
+  selectedFinanceAccountId = null;
+  renderFinance();
+}
+
 function renderFoundation() {
   const accounts = [...snapshot.accounts].sort(compareAccounts);
   elements.accountList.innerHTML = accounts.map((account) => `
@@ -222,14 +249,21 @@ function renderFoundation() {
       </button>
       <button class="row-delete-button" type="button" data-account-action="delete" data-account-id="${escapeHtml(account.id)}" aria-label="Удалить счёт ${escapeHtml(account.name)}">×</button>
     </article>`).join("");
-  elements.categoryGroups.innerHTML = Object.entries(TYPE_GROUP_LABELS).map(([type, label]) => {
-    const categories = snapshot.categories.filter((category) => category.type === type).sort((a, b) => a.name.localeCompare(b.name, "ru"));
-    const chips = categories.map((category) => category.system
-      ? `<span class="category-chip is-system" title="Базовая статья">${escapeHtml(category.name)}</span>`
-      : `<span class="category-item"><button class="category-chip is-editable" type="button" data-category-action="edit" data-category-id="${escapeHtml(category.id)}">${escapeHtml(category.name)}</button><button class="category-delete-button" type="button" data-category-action="delete" data-category-id="${escapeHtml(category.id)}" aria-label="Удалить статью ${escapeHtml(category.name)}">×</button></span>`
-    ).join("");
-    return `<section class="category-group"><h3>${label}</h3><div class="category-chips">${chips}</div></section>`;
-  }).join("");
+  elements.financialCategoryGroups.innerHTML = ["income", "expense", "payment"].map(renderCategoryGroup).join("");
+  elements.taskCategoryGroups.innerHTML = renderCategoryGroup("task");
+  elements.taskTagList.innerHTML = snapshot.taskTags.map((tag) => `<article class="task-tag-row">
+    <span class="task-tag-marker" aria-hidden="true">${escapeHtml(tag.marker || "★")}</span>
+    <span><strong>${escapeHtml(tag.name)}</strong><small>Необязательная метка для заметных дат</small></span>
+  </article>`).join("");
+}
+
+function renderCategoryGroup(type) {
+  const categories = snapshot.categories.filter((category) => category.type === type).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  const chips = categories.map((category) => category.system
+    ? `<span class="category-chip is-system" title="Базовая запись">${escapeHtml(category.name)}</span>`
+    : `<span class="category-item"><button class="category-chip is-editable" type="button" data-category-action="edit" data-category-id="${escapeHtml(category.id)}">${escapeHtml(category.name)}</button><button class="category-delete-button" type="button" data-category-action="delete" data-category-id="${escapeHtml(category.id)}" aria-label="Удалить ${type === "task" ? "категорию" : "статью"} ${escapeHtml(category.name)}">×</button></span>`
+  ).join("");
+  return `<section class="category-group"><h3>${escapeHtml(TYPE_GROUP_LABELS[type])}</h3><div class="category-chips">${chips}</div></section>`;
 }
 
 function handleAccountListClick(event) {
@@ -310,18 +344,22 @@ function handleCategoryListClick(event) {
   if (!button) return;
   const category = snapshot.categories.find((item) => item.id === button.dataset.categoryId);
   if (!category || category.system) return;
-  if (button.dataset.categoryAction === "edit") openCategoryForm(category, button);
+  if (button.dataset.categoryAction === "edit") openCategoryForm(category, button, category.type === "task" ? "task" : "finance");
   if (button.dataset.categoryAction === "delete") deleteCategory(category);
 }
 
-function openCategoryForm(category = null, opener = document.activeElement) {
+function openCategoryForm(category = null, opener = document.activeElement, scope = "finance") {
   editingCategoryId = category?.id || null;
+  categoryFormScope = category?.type === "task" ? "task" : scope;
   elements.categoryForm.reset();
   elements.categoryFormError.classList.add("is-hidden");
   elements.categoryFormError.textContent = "";
-  elements.categoryDialogTitle.textContent = category ? "Изменить статью" : "Новая статья";
-  elements.categoryType.value = category?.type || "task";
-  elements.categoryType.disabled = Boolean(category);
+  const isTask = categoryFormScope === "task";
+  elements.categoryDialogEyebrow.textContent = isTask ? "Категория задачи" : "Финансовая статья";
+  elements.categoryDialogTitle.textContent = category ? `Изменить ${isTask ? "категорию" : "статью"}` : `Новая ${isTask ? "категория" : "статья"}`;
+  elements.categoryType.value = category?.type || (isTask ? "task" : "expense");
+  elements.categoryType.disabled = Boolean(category) || isTask;
+  elements.categoryTypeField.classList.toggle("is-hidden", isTask);
   elements.categoryName.value = category?.name || "";
   openDialog(elements.categoryDialog, opener);
   requestAnimationFrame(() => elements.categoryName.focus());
@@ -331,8 +369,9 @@ async function saveCategoryFromForm(event) {
   event.preventDefault();
   const name = elements.categoryName.value.trim();
   const existing = snapshot.categories.find((item) => item.id === editingCategoryId);
-  const type = existing?.type || elements.categoryType.value;
-  if (!name) return showInlineError(elements.categoryFormError, "Введите название статьи.");
+  const type = existing?.type || (categoryFormScope === "task" ? "task" : elements.categoryType.value);
+  const noun = type === "task" ? "категории" : "статьи";
+  if (!name) return showInlineError(elements.categoryFormError, `Введите название ${noun}.`);
   if (!(type in TYPE_LABELS)) return showInlineError(elements.categoryFormError, "Выберите раздел статьи.");
   const now = new Date().toISOString();
   const category = {
@@ -355,11 +394,13 @@ async function saveCategoryFromForm(event) {
 }
 
 async function deleteCategory(category) {
+  const noun = category.type === "task" ? "категория" : "статья";
+  const accusative = category.type === "task" ? "категорию" : "статью";
   if (isReferenceUsed(snapshot, "categoryId", category.id)) {
-    window.alert("Эта статья используется в календарных записях. Сначала выберите для них другую статью.");
+    window.alert(`${noun === "категория" ? "Эта категория" : "Эта статья"} используется в календарных записях. Сначала выберите для них другую ${accusative}.`);
     return;
   }
-  if (!window.confirm(`Удалить статью «${category.name}»? Отменить удаление будет нельзя.`)) return;
+  if (!window.confirm(`Удалить ${accusative} «${category.name}»? Отменить удаление будет нельзя.`)) return;
   try {
     await deleteOne(STORES.categories, category.id);
     await refreshSnapshot();
@@ -392,12 +433,12 @@ function renderCalendar() {
     date.setDate(gridStart.getDate() + index);
     const dateString = toDateString(date);
     const dayOccurrences = occurrencesByDate.get(dateString) || [];
-    const birthdayCount = dayOccurrences.filter(isBirthdayOccurrence).length;
+    const importantDateCount = dayOccurrences.filter(isImportantDateOccurrence).length;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "calendar-day";
     button.dataset.date = dateString;
-    button.setAttribute("aria-label", calendarDayLabel(date, dayOccurrences.length, birthdayCount));
+    button.setAttribute("aria-label", calendarDayLabel(date, dayOccurrences.length, importantDateCount));
     if (date.getMonth() !== month || date.getFullYear() !== year) button.classList.add("is-outside");
     if (dateString === today) button.classList.add("is-today");
     if (dateString === selectedDate) button.classList.add("is-selected");
@@ -414,13 +455,13 @@ function renderCalendar() {
       });
       button.appendChild(markers);
     }
-    if (birthdayCount) {
-      button.classList.add("has-birthday");
-      const birthdayMarker = document.createElement("span");
-      birthdayMarker.className = "birthday-day-marker";
-      birthdayMarker.setAttribute("aria-hidden", "true");
-      birthdayMarker.textContent = "★";
-      button.appendChild(birthdayMarker);
+    if (importantDateCount) {
+      button.classList.add("has-important-date");
+      const importantDateMarker = document.createElement("span");
+      importantDateMarker.className = "important-date-marker";
+      importantDateMarker.setAttribute("aria-hidden", "true");
+      importantDateMarker.textContent = "★";
+      button.appendChild(importantDateMarker);
     }
     fragment.appendChild(button);
   }
@@ -446,13 +487,13 @@ function renderSelectedDay() {
 
 function renderUpcomingCard(occurrence) {
   const category = categoryName(occurrence.categoryId);
-  const birthday = isBirthdayOccurrence(occurrence);
+  const importantDate = isImportantDateOccurrence(occurrence);
   const meta = [category, occurrence.isRecurring ? describeRecurrence(occurrence.recurrence) : ""].filter(Boolean).join(" · ");
   const amount = occurrence.type === "task" ? "" : formatMoney(occurrence.amount);
   const date = parseLocalDate(occurrence.displayDate);
-  return `<button class="entry-card reference-entry-card${birthday ? " is-birthday" : ""}" type="button" data-occurrence-key="${escapeHtml(occurrence.occurrenceKey)}">
+  return `<button class="entry-card reference-entry-card${importantDate ? " is-important-date" : ""}" type="button" data-occurrence-key="${escapeHtml(occurrence.occurrenceKey)}">
     <span class="entry-date"><strong>${date.getDate()}</strong><small>${escapeHtml(new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date))}</small></span>
-    <span><strong>${escapeHtml(occurrence.title)}</strong><span class="entry-card-meta${birthday ? " is-birthday" : ""}">${birthday ? "★ " : ""}${escapeHtml(meta || TYPE_LABELS[occurrence.type])}</span></span>
+    <span><strong>${escapeHtml(occurrence.title)}</strong><span class="entry-card-meta${importantDate ? " is-important-date" : ""}">${importantDate ? "★ " : ""}${escapeHtml(meta || TYPE_LABELS[occurrence.type])}</span></span>
     <span class="entry-card-amount">${occurrence.type === "task" ? "" : "−"}${escapeHtml(amount)}</span>
   </button>`;
 }
@@ -489,7 +530,8 @@ function openDetail(occurrence, opener) {
   elements.detailTitle.textContent = occurrence.title;
   const details = [
     ["Дата", formatLongDate(occurrence.displayDate)],
-    ["Статья", categoryName(occurrence.categoryId) || "Не указана"],
+    [occurrence.type === "task" ? "Категория" : "Статья", categoryName(occurrence.categoryId) || "Не указана"],
+    ...(occurrence.type === "task" && occurrence.taskTagId ? [["Метка", taskTagName(occurrence.taskTagId) || "Не указана"]] : []),
     ...(occurrence.type === "task" ? [] : [["Счёт", accountName(occurrence.accountId) || "Не указан"], ["Сумма", formatMoney(occurrence.amount)]]),
     ["Повтор", describeRecurrence(occurrence.recurrence)],
     ...(occurrence.note ? [["Заметка", occurrence.note]] : [])
@@ -499,7 +541,7 @@ function openDetail(occurrence, opener) {
 }
 
 function openCreateForm(date, opener) {
-  const initial = { type: "task", title: "", date, categoryId: firstCategoryId("task"), accountId: "", amount: "", note: "", recurrence: normalizeRecurrence() };
+  const initial = { type: "task", title: "", date, categoryId: firstCategoryId("task"), taskTagId: "", accountId: "", amount: "", note: "", recurrence: normalizeRecurrence() };
   formContext = { mode: "create", scope: "single", original: null };
   populateForm(initial, "Добавить в календарь", "Новая запись", true);
   openDialog(elements.entryDialog, opener);
@@ -544,7 +586,7 @@ function populateForm(entry, eyebrow, title, allowRecurrence) {
   elements.repeatBox.classList.toggle("is-hidden", !allowRecurrence);
   elements.openRepeatButton.classList.toggle("is-hidden", !allowRecurrence);
   elements.extraFieldGrid.classList.toggle("is-single", !allowRecurrence);
-  updateTypeFields(entry.categoryId, entry.accountId);
+  updateTypeFields(entry.categoryId, entry.accountId, entry.taskTagId);
   const recurrence = allowRecurrence ? normalizeRecurrence(entry.recurrence) : normalizeRecurrence();
   elements.repeatFrequency.value = recurrence.frequency;
   elements.repeatInterval.value = String(recurrence.interval);
@@ -558,7 +600,7 @@ function populateForm(entry, eyebrow, title, allowRecurrence) {
   updateExtraSummaries();
 }
 
-function updateTypeFields(preferredCategory = elements.entryCategory.value, preferredAccount = elements.entryAccount.value) {
+function updateTypeFields(preferredCategory = elements.entryCategory.value, preferredAccount = elements.entryAccount.value, preferredTaskTag = elements.entryTaskTag.value) {
   const type = elements.entryType.value;
   const allowedTypes = entryMode === "outgoing" ? ["expense", "payment"] : [type];
   const categories = snapshot.categories.filter((category) => allowedTypes.includes(category.type)).sort((a, b) => {
@@ -567,11 +609,15 @@ function updateTypeFields(preferredCategory = elements.entryCategory.value, pref
   });
   elements.entryCategory.innerHTML = categories.map((category) => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("");
   if (categories.some((item) => item.id === preferredCategory)) elements.entryCategory.value = preferredCategory;
+  elements.entryTaskTag.innerHTML = `<option value="">Без метки</option>${snapshot.taskTags.map((tag) => `<option value="${escapeHtml(tag.id)}">${escapeHtml(`${tag.marker || "★"} ${tag.name}`)}</option>`).join("")}`;
+  if (snapshot.taskTags.some((tag) => tag.id === preferredTaskTag)) elements.entryTaskTag.value = preferredTaskTag;
   syncOutgoingTypeFromCategory();
   const accounts = [...snapshot.accounts].sort(compareAccounts);
   elements.entryAccount.innerHTML = accounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)}</option>`).join("");
   if (accounts.some((item) => item.id === preferredAccount)) elements.entryAccount.value = preferredAccount;
   const isTask = entryMode === "task";
+  elements.entryCategoryLabel.textContent = isTask ? "Категория задачи" : "Статья";
+  elements.taskTagField.classList.toggle("is-hidden", !isTask);
   elements.financialFields.classList.toggle("is-hidden", isTask);
   elements.accountField.classList.toggle("is-hidden", isTask);
   elements.entryDateLabel.textContent = entryMode === "outgoing" ? "Дата первого платежа" : entryMode === "income" ? "Дата поступления" : "Дата";
@@ -726,7 +772,7 @@ function validateForm() {
   if (!title) return invalid("Введите название записи.", elements.entryTitle);
   if (title.length > 100) return invalid("Название должно быть не длиннее 100 символов.", elements.entryTitle);
   if (!isDateString(elements.entryDate.value)) return invalid("Выберите дату.", elements.entryDate);
-  if (!elements.entryCategory.value) return invalid("Выберите статью.", elements.entryCategory);
+  if (!elements.entryCategory.value) return invalid(elements.entryType.value === "task" ? "Выберите категорию задачи." : "Выберите статью.", elements.entryCategory);
   if (elements.entryType.value !== "task") {
     if (!elements.entryAccount.value) return invalid("Выберите счёт.", elements.entryAccount);
     const amountText = elements.entryAmount.value.trim().replace(",", ".");
@@ -747,6 +793,7 @@ function collectFormFields() {
     title: elements.entryTitle.value.trim(),
     date: elements.entryDate.value,
     categoryId: elements.entryCategory.value,
+    taskTagId: type === "task" ? (elements.entryTaskTag.value || null) : null,
     accountId: type === "task" ? null : elements.entryAccount.value,
     amount: type === "task" ? null : Number(elements.entryAmount.value.replace(",", ".")),
     note: elements.entryNote.value.trim(),
@@ -852,7 +899,7 @@ function updateHeaderForView(viewName) {
   const headers = {
     calendar: ["Планы и деньги", "Доброе утро, Маша"],
     finance: ["Финансы", monthLabel],
-    data: ["Счета", "Ваши карты и кредиты"],
+    data: ["Справочники", "Счета, статьи и задачи"],
     settings: ["Настройки", "Календарь Маши"]
   };
   const [title, subtitle] = headers[viewName] || headers.calendar;
@@ -933,20 +980,21 @@ function signedMoney(value, sign) {
   return `${sign}${formatMoney(Math.abs(Number(value || 0)))}`;
 }
 
-function calendarDayLabel(date, count, birthdayCount = 0) {
+function calendarDayLabel(date, count, importantDateCount = 0) {
   const label = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(date);
   const entries = count ? `, записей: ${count}` : "";
-  const birthdays = birthdayCount ? `, дней рождения: ${birthdayCount}` : "";
-  return `${label}${entries}${birthdays}`;
+  const importantDates = importantDateCount ? `, важных дат: ${importantDateCount}` : "";
+  return `${label}${entries}${importantDates}`;
 }
 
 function categoryName(id) { return snapshot.categories.find((item) => item.id === id)?.name || ""; }
+function taskTagName(id) { return snapshot.taskTags.find((item) => item.id === id)?.name || ""; }
 function accountName(id) { return snapshot.accounts.find((item) => item.id === id)?.name || ""; }
 function firstCategoryId(type) {
   if (type === "task" && snapshot.categories.some((item) => item.id === "category-task-personal")) return "category-task-personal";
   return snapshot.categories.find((item) => item.type === type)?.id || "";
 }
-function isBirthdayOccurrence(item) { return item.type === "task" && item.categoryId === BIRTHDAY_CATEGORY_ID; }
+function isImportantDateOccurrence(item) { return item.type === "task" && item.taskTagId === IMPORTANT_DATE_TAG_ID; }
 function compareAccounts(a, b) {
   const aIndex = ACCOUNT_ORDER.indexOf(a.id);
   const bIndex = ACCOUNT_ORDER.indexOf(b.id);

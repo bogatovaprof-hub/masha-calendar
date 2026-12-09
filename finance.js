@@ -25,6 +25,11 @@ export function summarizeFinance(occurrences) {
   };
 }
 
+export function filterOccurrencesByAccount(occurrences, accountId) {
+  if (!accountId) return [...occurrences];
+  return occurrences.filter((item) => item.accountId === accountId);
+}
+
 export function groupExpensesByCategory(occurrences, resolveName = () => "") {
   const totals = new Map();
   uniqueOccurrences(occurrences)
@@ -46,7 +51,7 @@ export function accountValueMode(kind) {
 export function isReferenceUsed(snapshot, field, id) {
   if (!id) return false;
   if (snapshot.entries.some((item) => item[field] === id)) return true;
-  return snapshot.seriesExceptions.some((item) => item.action === "edit" && item.data?.[field] === id);
+  return snapshot.seriesExceptions.some((item) => item.action === "modify" && item.data?.[field] === id);
 }
 
 export function parseMoney(value) {

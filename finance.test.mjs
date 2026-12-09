@@ -2,11 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   accountValueMode,
+  filterOccurrencesByAccount,
   groupExpensesByCategory,
   isReferenceUsed,
   parseMoney,
   summarizeFinance
 } from "./finance.js";
+
+test("финансовые операции фильтруются по выбранному счёту", () => {
+  const occurrences = [
+    { occurrenceKey: "1", type: "income", accountId: "sber", amount: 100 },
+    { occurrenceKey: "2", type: "expense", accountId: "tbank", amount: 40 },
+    { occurrenceKey: "3", type: "payment", accountId: "sber", amount: 20 },
+    { occurrenceKey: "4", type: "task", accountId: null }
+  ];
+  assert.deepEqual(filterOccurrencesByAccount(occurrences, "sber").map((item) => item.occurrenceKey), ["1", "3"]);
+  assert.deepEqual(filterOccurrencesByAccount(occurrences, null), occurrences);
+});
 
 test("финансовая сводка считает суммы с копейками, нулём и крупным значением", () => {
   const result = summarizeFinance([
@@ -50,7 +62,7 @@ test("тип счёта определяет остаток или задолж�
 test("использование счёта и статьи учитывает записи и исключения серии", () => {
   const snapshot = {
     entries: [{ accountId: "account-a", categoryId: "category-a" }],
-    seriesExceptions: [{ action: "edit", data: { accountId: "account-b", categoryId: "category-b" } }]
+    seriesExceptions: [{ action: "modify", data: { accountId: "account-b", categoryId: "category-b" } }]
   };
   assert.equal(isReferenceUsed(snapshot, "accountId", "account-a"), true);
   assert.equal(isReferenceUsed(snapshot, "accountId", "account-b"), true);

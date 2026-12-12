@@ -1,6 +1,6 @@
 export const DB_NAME = "masha-calendar";
 export const DB_VERSION = 2;
-export const APP_VERSION = "2.6.0-directories-account-filter";
+export const APP_VERSION = "2.7.0-backup-restore";
 
 export const STORES = Object.freeze({
   accounts: "accounts",
@@ -93,24 +93,18 @@ export function openDatabase() {
 export async function initializeDatabase() {
   const initialized = await getOne(STORES.metadata, "initialized");
   if (!initialized) {
-    const now = new Date().toISOString();
-    const accounts = DEFAULT_ACCOUNTS.map((item) => ({ ...item, createdAt: now, updatedAt: now }));
-    const categories = DEFAULT_CATEGORIES.map((item) => ({ ...item, createdAt: now, updatedAt: now }));
-    const taskTags = DEFAULT_TASK_TAGS.map((item) => ({ ...item, createdAt: now, updatedAt: now }));
+    const initialData = createInitialData();
     const database = await openDatabase();
     const transaction = database.transaction(
       [STORES.accounts, STORES.categories, STORES.taskTags, STORES.settings, STORES.metadata],
       "readwrite"
     );
 
-    accounts.forEach((item) => transaction.objectStore(STORES.accounts).put(item));
-    categories.forEach((item) => transaction.objectStore(STORES.categories).put(item));
-    taskTags.forEach((item) => transaction.objectStore(STORES.taskTags).put(item));
-    transaction.objectStore(STORES.settings).put({ key: "onboardingDismissed", value: false });
-    transaction.objectStore(STORES.metadata).put({ key: "schemaVersion", value: DB_VERSION });
-    transaction.objectStore(STORES.metadata).put({ key: "appVersion", value: APP_VERSION });
-    transaction.objectStore(STORES.metadata).put({ key: "initializedAt", value: now });
-    transaction.objectStore(STORES.metadata).put({ key: "initialized", value: true });
+    putCollection(transaction.objectStore(STORES.accounts), initialData.accounts);
+    putCollection(transaction.objectStore(STORES.categories), initialData.categories);
+    putCollection(transaction.objectStore(STORES.taskTags), initialData.taskTags);
+    putCollection(transaction.objectStore(STORES.settings), initialData.settings);
+    putCollection(transaction.objectStore(STORES.metadata), initialData.metadata);
     await transactionDone(transaction);
   } else {
     await migrateLegacyBirthdayData();
@@ -164,6 +158,54 @@ export async function deleteOne(storeName, key) {
   const transaction = database.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).delete(key);
   await transactionDone(transaction);
+}
+
+export async function replaceDatabaseData(data) {
+  const database = await openDatabase();
+  const storeNames = Object.values(STORES);
+  const transaction = database.transaction(storeNames, "readwrite");
+  try {
+    storeNames.forEach((storeName) => transaction.objectStore(storeName).clear());
+    putCollection(transaction.objectStore(STORES.accounts), data.accounts);
+    putCollection(transaction.objectStore(STORES.categories), data.categories);
+    putCollection(transaction.objectStore(STORES.taskTags), data.taskTags);
+    putCollection(transaction.objectStore(STORES.entries), data.entries);
+    putCollection(transaction.objectStore(STORES.seriesExceptions), data.seriesExceptions);
+    putCollection(transaction.objectStore(STORES.settings), data.settings);
+    const now = new Date().toISOString();
+    putCollection(transaction.objectStore(STORES.metadata), [
+      { key: "schemaVersion", value: DB_VERSION },
+      { key: "appVersion", value: APP_VERSION },
+      { key: "initializedAt", value: now },
+      { key: "initialized", value: true },
+      { key: "restoredAt", value: now }
+    ]);
+  } catch (error) {
+    transaction.abort();
+    throw error;
+  }
+  await transactionDone(transaction);
+  return getFoundationSnapshot();
+}
+
+export async function resetDatabaseData() {
+  const database = await openDatabase();
+  const storeNames = Object.values(STORES);
+  const transaction = database.transaction(storeNames, "readwrite");
+  const initialData = createInitialData();
+  try {
+    storeNames.forEach((storeName) => transaction.objectStore(storeName).clear());
+    putCollection(transaction.objectStore(STORES.accounts), initialData.accounts);
+    putCollection(transaction.objectStore(STORES.categories), initialData.categories);
+    putCollection(transaction.objectStore(STORES.taskTags), initialData.taskTags);
+    putCollection(transaction.objectStore(STORES.settings), initialData.settings);
+    putCollection(transaction.objectStore(STORES.metadata), initialData.metadata);
+  } catch (error) {
+    transaction.abort();
+    throw error;
+  }
+  await transactionDone(transaction);
+  return getFoundationSnapshot();
 }
 
 export async function deleteEntrySeries(entryId) {
@@ -225,6 +267,26 @@ async function migrateLegacyBirthdayData() {
 function ensureStore(database, transaction, name, options) {
   if (database.objectStoreNames.contains(name)) return transaction.objectStore(name);
   return database.createObjectStore(name, options);
+}
+
+function createInitialData() {
+  const now = new Date().toISOString();
+  return {
+    accounts: DEFAULT_ACCOUNTS.map((item) => ({ ...item, createdAt: now, updatedAt: now })),
+    categories: DEFAULT_CATEGORIES.map((item) => ({ ...item, createdAt: now, updatedAt: now })),
+    taskTags: DEFAULT_TASK_TAGS.map((item) => ({ ...item, createdAt: now, updatedAt: now })),
+    settings: [{ key: "onboardingDismissed", value: false }],
+    metadata: [
+      { key: "schemaVersion", value: DB_VERSION },
+      { key: "appVersion", value: APP_VERSION },
+      { key: "initializedAt", value: now },
+      { key: "initialized", value: true }
+    ]
+  };
+}
+
+function putCollection(store, items) {
+  items.forEach((item) => store.put(item));
 }
 
 function ensureIndex(store, name, keyPath) {

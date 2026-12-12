@@ -6,8 +6,17 @@ import {
   deleteOne,
   getFoundationSnapshot,
   initializeDatabase,
-  putOne
+  putOne,
+  replaceDatabaseData,
+  resetDatabaseData
 } from "./db.js";
+import {
+  backupCounts,
+  backupFileName,
+  buildBackup,
+  parseAndValidateBackup,
+  serializeBackup
+} from "./backup.js";
 import {
   addDays,
   describeRecurrence,
@@ -31,6 +40,7 @@ const ACCOUNT_KIND_LABELS = Object.freeze({ bankCard: "Банковская ка
 const ACCOUNT_ORDER = Object.freeze(["account-sber", "account-tbank", "account-credit-card", "account-loan-1", "account-loan-2"]);
 const IMPORTANT_DATE_TAG_ID = "task-tag-important-date";
 const UPCOMING_PREVIEW_LIMIT = 3;
+const MAX_BACKUP_FILE_BYTES = 20 * 1024 * 1024;
 
 const elements = {};
 const dialogOpeners = new WeakMap();
@@ -50,6 +60,8 @@ let editingAccountId = null;
 let editingCategoryId = null;
 let categoryFormScope = "finance";
 let selectedFinanceAccountId = null;
+let pendingRestore = null;
+let clearDataStage = 1;
 
 document.addEventListener("DOMContentLoaded", init);
 
@@ -78,7 +90,7 @@ function cacheElements() {
     "financeMonthLabel", "financeAccountStrip", "financeAccountFilter", "financeAccountFilterName", "resetFinanceAccountFilter", "expenseChart", "expenseChartTotal", "expenseChartEmpty",
     "paymentCalendarMonth", "paymentCalendarList", "paymentCalendarEmpty",
     "closeFirstTip", "globalAddButton", "schemaVersion", "addAccountButton", "addFinanceCategoryButton", "addTaskCategoryButton",
-    "accountList", "financialCategoryGroups", "taskCategoryGroups", "taskTagList", "appVersion", "fatalError", "fatalErrorMessage", "retryButton",
+    "accountList", "financialCategoryGroups", "taskCategoryGroups", "taskTagList", "appVersion", "offlineStatus", "fatalError", "fatalErrorMessage", "retryButton",
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
     "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryCategoryLabel", "entryCategory", "taskTagField", "entryTaskTag", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
@@ -89,7 +101,10 @@ function cacheElements() {
     "repeatEndCountField", "repeatEndCount", "formError", "saveEntryButton", "scopeDialog", "scopeTitle",
     "scopeCopy", "scopeOnlyButton", "scopeSeriesButton",
     "accountDialog", "accountDialogTitle", "accountForm", "accountName", "accountKind", "accountValueLabel", "accountValue", "accountFormError",
-    "categoryDialog", "categoryDialogEyebrow", "categoryDialogTitle", "categoryForm", "categoryTypeField", "categoryType", "categoryName", "categoryFormError"
+    "categoryDialog", "categoryDialogEyebrow", "categoryDialogTitle", "categoryForm", "categoryTypeField", "categoryType", "categoryName", "categoryFormError",
+    "exportBackupButton", "importBackupButton", "openClearDataButton", "backupFileInput", "dataActionStatus",
+    "restoreDialog", "backupPreviewMeta", "backupPreviewCounts", "restoreError", "confirmRestoreButton",
+    "clearDataDialog", "clearDataDialogTitle", "clearDataCopy", "clearDataError", "confirmClearDataButton"
   ].forEach((id) => { elements[id] = document.getElementById(id); });
 }
 
@@ -135,6 +150,17 @@ function bindEvents() {
   elements.financialCategoryGroups.addEventListener("click", handleCategoryListClick);
   elements.taskCategoryGroups.addEventListener("click", handleCategoryListClick);
   elements.categoryForm.addEventListener("submit", saveCategoryFromForm);
+  elements.exportBackupButton.addEventListener("click", exportBackup);
+  elements.importBackupButton.addEventListener("click", () => elements.backupFileInput.click());
+  elements.backupFileInput.addEventListener("change", handleBackupFile);
+  elements.confirmRestoreButton.addEventListener("click", restoreBackup);
+  elements.openClearDataButton.addEventListener("click", openClearDataDialog);
+  elements.confirmClearDataButton.addEventListener("click", advanceClearData);
+  elements.restoreDialog.addEventListener("close", () => {
+    pendingRestore = null;
+    elements.restoreError.classList.add("is-hidden");
+  });
+  elements.clearDataDialog.addEventListener("close", resetClearDataDialog);
 
   document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.view));
@@ -908,12 +934,141 @@ function updateHeaderForView(viewName) {
 }
 
 async function prepareOfflineMode() {
-  if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http")) return;
-  const registration = await navigator.serviceWorker.register("./service-worker.js");
-  updateRegistration = registration;
-  monitorRegistration(registration);
-  await navigator.serviceWorker.ready;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (updateRequested) window.location.reload(); });
+  if (!("serviceWorker" in navigator)) {
+    elements.offlineStatus.textContent = "Не поддерживается браузером";
+    return;
+  }
+  if (!location.protocol.startsWith("http")) {
+    elements.offlineStatus.textContent = "Требуется открытие по HTTPS";
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker.register("./service-worker.js");
+    updateRegistration = registration;
+    monitorRegistration(registration);
+    await navigator.serviceWorker.ready;
+    elements.offlineStatus.textContent = "Готово";
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (updateRequested) window.location.reload(); });
+  } catch (error) {
+    console.error("Offline mode preparation failed", error);
+    elements.offlineStatus.textContent = "Не удалось подготовить";
+  }
+}
+
+function exportBackup() {
+  try {
+    const backup = buildBackup(snapshot, APP_VERSION, DB_VERSION);
+    const blob = new Blob([serializeBackup(backup)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = backupFileName();
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showDataStatus("Резервная копия подготовлена. Сохраните файл в надёжном месте.");
+  } catch (error) {
+    console.error("Backup export failed", error);
+    showDataStatus("Не удалось создать резервную копию. Данные не изменены.", true);
+  }
+}
+
+async function handleBackupFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > MAX_BACKUP_FILE_BYTES) {
+    showDataStatus("Файл слишком большой. Максимальный размер резервной копии — 20 МБ.", true);
+    return;
+  }
+  try {
+    const parsed = parseAndValidateBackup(await file.text(), DB_VERSION);
+    pendingRestore = parsed;
+    const counts = backupCounts(parsed.data);
+    const date = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(parsed.backup.exportedAt));
+    elements.backupPreviewMeta.textContent = `Копия создана ${date}. Версия программы: ${parsed.backup.appVersion}.`;
+    elements.backupPreviewCounts.innerHTML = [
+      ["Записи календаря", counts.entries],
+      ["Исключения повторов", counts.seriesExceptions],
+      ["Счета", counts.accounts],
+      ["Статьи и категории", counts.categories],
+      ["Метки задач", counts.taskTags]
+    ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+    elements.restoreError.classList.add("is-hidden");
+    openDialog(elements.restoreDialog, elements.importBackupButton);
+  } catch (error) {
+    console.error("Backup validation failed", error);
+    showDataStatus(error instanceof Error ? error.message : "Не удалось прочитать резервную копию.", true);
+  }
+}
+
+async function restoreBackup() {
+  if (!pendingRestore) return;
+  elements.confirmRestoreButton.disabled = true;
+  elements.restoreError.classList.add("is-hidden");
+  try {
+    snapshot = await replaceDatabaseData(pendingRestore.data);
+    selectedFinanceAccountId = null;
+    showFirstTip = !snapshot.settings.find((item) => item.key === "onboardingDismissed")?.value;
+    closeDialog(elements.restoreDialog);
+    renderAll();
+    showDataStatus("Данные успешно восстановлены из резервной копии.");
+  } catch (error) {
+    console.error("Backup restore failed", error);
+    elements.restoreError.textContent = "Восстановление не выполнено. Прежние данные сохранены.";
+    elements.restoreError.classList.remove("is-hidden");
+  } finally {
+    elements.confirmRestoreButton.disabled = false;
+  }
+}
+
+function openClearDataDialog() {
+  resetClearDataDialog();
+  openDialog(elements.clearDataDialog, elements.openClearDataButton);
+}
+
+function resetClearDataDialog() {
+  clearDataStage = 1;
+  elements.clearDataDialogTitle.textContent = "Очистить все данные?";
+  elements.clearDataCopy.textContent = "Будут удалены все записи календаря, изменения справочников и настроек. Сначала скачайте резервную копию.";
+  elements.confirmClearDataButton.textContent = "Продолжить";
+  elements.confirmClearDataButton.disabled = false;
+  elements.clearDataError.classList.add("is-hidden");
+}
+
+async function advanceClearData() {
+  if (clearDataStage === 1) {
+    clearDataStage = 2;
+    elements.clearDataDialogTitle.textContent = "Последнее подтверждение";
+    elements.clearDataCopy.textContent = "Отменить очистку будет нельзя. Убедитесь, что нужная резервная копия уже сохранена отдельно.";
+    elements.confirmClearDataButton.textContent = "Удалить все данные";
+    return;
+  }
+  elements.confirmClearDataButton.disabled = true;
+  elements.clearDataError.classList.add("is-hidden");
+  try {
+    snapshot = await resetDatabaseData();
+    selectedFinanceAccountId = null;
+    currentOccurrence = null;
+    activeMonth = startOfMonth(new Date());
+    selectedDate = toDateString(new Date());
+    showFirstTip = true;
+    closeDialog(elements.clearDataDialog);
+    renderAll();
+    showDataStatus("Все данные удалены. Начальные счета и статьи восстановлены.");
+  } catch (error) {
+    console.error("Data reset failed", error);
+    elements.clearDataError.textContent = "Очистка не выполнена. Текущие данные сохранены.";
+    elements.clearDataError.classList.remove("is-hidden");
+    elements.confirmClearDataButton.disabled = false;
+  }
+}
+
+function showDataStatus(message, isError = false) {
+  elements.dataActionStatus.textContent = message;
+  elements.dataActionStatus.classList.toggle("is-error", isError);
+  elements.dataActionStatus.classList.remove("is-hidden");
 }
 
 function monitorRegistration(registration) {

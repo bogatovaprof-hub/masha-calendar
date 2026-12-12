@@ -162,6 +162,18 @@ h2 { margin-bottom: 0; font-size: 1.15rem; letter-spacing: -.02em; }
 .info-list dd { margin: 0; text-align: right; font-weight: 750; }
 .help-card p { color: var(--muted); line-height: 1.5; }
 .help-card .fine-print { margin-bottom: 0; font-size: .82rem; }
+.backup-panel h2 { margin-bottom: 8px; }
+.settings-actions { display: grid; gap: 8px; }
+.settings-actions button { width: 100%; }
+.data-action-status { margin: 11px 0 0; padding: 10px 11px; border-radius: 12px; color: #356e61; background: #edf8f4; font-size: .8rem; line-height: 1.4; }
+.data-action-status.is-error { color: #9c3e47; background: #fff1f2; }
+.backup-preview { padding: 16px; overflow-y: auto; }
+.backup-preview > p:first-child { margin-top: 0; color: var(--muted); line-height: 1.45; }
+.backup-counts { margin: 12px 0; display: grid; gap: 0; }
+.backup-counts div { padding: 8px 0; display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line); }
+.backup-counts dt { color: var(--muted); }
+.backup-counts dd { margin: 0; font-weight: 800; }
+.warning-copy { margin: 13px 0 0; padding: 11px 12px; border: 1px solid #e8bec2; border-radius: 13px; color: #814650; background: #fff7f7; font-size: .82rem; line-height: 1.45; }
 
 .fatal-error { margin-top: 22px; padding: 22px; border: 1px solid #e6b9bd; border-radius: 19px; background: #fff5f5; }
 .fatal-error h2 { margin-bottom: 8px; color: #9c3e47; }

@@ -174,14 +174,28 @@
             <div><dt>Хранилище</dt><dd>IndexedDB</dd></div>
             <div><dt>Серверная база</dt><dd>Не используется</dd></div>
             <div><dt>Хранение</dt><dd>Только на этом устройстве</dd></div>
+            <div><dt>Работа без интернета</dt><dd id="offlineStatus">Проверяется…</dd></div>
           </dl>
+        </section>
+
+        <section class="panel backup-panel">
+          <p class="eyebrow">Сохранность данных</p>
+          <h2>Резервная копия</h2>
+          <p class="section-note">Скачайте копию перед очисткой данных браузера или переносом календаря. При восстановлении текущие данные будут полностью заменены.</p>
+          <div class="settings-actions">
+            <button class="primary-button" id="exportBackupButton" type="button">Скачать резервную копию</button>
+            <button class="secondary-button" id="importBackupButton" type="button">Восстановить из файла</button>
+            <button class="danger-button" id="openClearDataButton" type="button">Очистить все данные</button>
+          </div>
+          <input class="visually-hidden" id="backupFileInput" type="file" accept="application/json,.json">
+          <p class="data-action-status is-hidden" id="dataActionStatus" role="status" aria-live="polite"></p>
         </section>
 
         <section class="panel help-card">
           <p class="eyebrow">Установка</p>
           <h2>Работа без интернета</h2>
           <p>После первого успешного открытия по HTTPS добавьте программу на главный экран. Данные останутся в браузере этого телефона.</p>
-          <p class="fine-print">Резервные копии будут добавлены на отдельном этапе разработки.</p>
+          <p class="fine-print">Резервная копия сохраняется отдельным JSON-файлом. Храните её в приложении «Файлы» или другом безопасном месте.</p>
         </section>
       </section>
 
@@ -475,6 +489,49 @@
         <button class="primary-button" type="submit">Сохранить</button>
       </footer>
     </form>
+  </dialog>
+
+  <dialog class="modal compact-modal" id="restoreDialog" aria-labelledby="restoreDialogTitle">
+    <article class="modal-card compact-modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Проверка файла</p>
+          <h2 id="restoreDialogTitle">Восстановить данные?</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="restoreDialog" aria-label="Закрыть">×</button>
+      </header>
+      <div class="backup-preview">
+        <p id="backupPreviewMeta"></p>
+        <dl class="backup-counts" id="backupPreviewCounts"></dl>
+        <p class="warning-copy"><strong>Важно:</strong> все текущие записи, счета, статьи и настройки на этом устройстве будут заменены данными из файла.</p>
+        <p class="form-error is-hidden" id="restoreError" role="alert"></p>
+      </div>
+      <footer class="modal-actions">
+        <button class="secondary-button" type="button" data-close-dialog="restoreDialog">Отмена</button>
+        <button class="primary-button" id="confirmRestoreButton" type="button">Восстановить</button>
+      </footer>
+    </article>
+  </dialog>
+
+  <dialog class="modal compact-modal" id="clearDataDialog" aria-labelledby="clearDataDialogTitle">
+    <article class="modal-card compact-modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Необратимое действие</p>
+          <h2 id="clearDataDialogTitle">Очистить все данные?</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="clearDataDialog" aria-label="Закрыть">×</button>
+      </header>
+      <div class="backup-preview">
+        <p id="clearDataCopy">Будут удалены все записи календаря, изменения справочников и настроек. Сначала скачайте резервную копию.</p>
+        <p class="warning-copy"><strong>После очистки</strong> останутся только начальные статьи, метка «Важная дата» и пять счетов по 1 ₽.</p>
+        <p class="form-error is-hidden" id="clearDataError" role="alert"></p>
+      </div>
+      <footer class="modal-actions">
+        <button class="secondary-button" type="button" data-close-dialog="clearDataDialog">Отмена</button>
+        <button class="danger-button" id="confirmClearDataButton" type="button">Продолжить</button>
+      </footer>
+    </article>
   </dialog>
 
   <script type="module" src="app.js"></script>

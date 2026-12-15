@@ -36,6 +36,7 @@ import {
 import {
   PROFILE_THEME_COLORS,
   createPasswordRecord,
+  greetingForHour,
   isPasswordRecord,
   normalizeProfileName,
   normalizeProfileTheme,
@@ -93,6 +94,7 @@ async function init() {
     await prepareOfflineMode();
     elements.appShell.setAttribute("aria-busy", "false");
     continueStartupGate();
+    startGreetingRefresh();
   } catch (error) {
     console.error("Calendar initialization failed", error);
     showFatalError(error);
@@ -999,7 +1001,7 @@ function updateHeaderForView(viewName) {
   const monthLabel = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(activeMonth));
   const profileName = currentProfileName();
   const headers = {
-    calendar: ["Планы и деньги", `Доброе утро, ${profileName}`],
+    calendar: ["Планы и деньги", `${greetingForHour(new Date().getHours())}, ${profileName}`],
     finance: ["Финансы", monthLabel],
     data: ["Справочники", "Счета, статьи и задачи"],
     settings: ["Настройки", profileName]
@@ -1007,6 +1009,12 @@ function updateHeaderForView(viewName) {
   const [title, subtitle] = headers[viewName] || headers.calendar;
   elements.appHeaderTitle.textContent = title;
   elements.appHeaderSubtitle.textContent = subtitle;
+}
+
+function startGreetingRefresh() {
+  const refresh = () => updateHeaderForView(document.querySelector(".nav-item.is-active[data-view]")?.dataset.view || "calendar");
+  window.setInterval(refresh, 60_000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 
 function renderProfileSettings() {

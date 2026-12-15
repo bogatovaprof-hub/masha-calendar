@@ -21,6 +21,15 @@ export function normalizeProfileTheme(value) {
   return PROFILE_THEMES.includes(value) ? value : "plum";
 }
 
+export function greetingForHour(value) {
+  const hour = Number(value);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return "Здравствуйте";
+  if (hour >= 5 && hour < 12) return "Доброе утро";
+  if (hour >= 12 && hour < 18) return "Добрый день";
+  if (hour >= 18 && hour < 23) return "Добрый вечер";
+  return "Доброй ночи";
+}
+
 export async function createPasswordRecord(password, options = {}) {
   const normalizedPassword = String(password || "");
   if (!normalizedPassword) throw new Error("Пароль не задан.");

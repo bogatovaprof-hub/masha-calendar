@@ -2,12 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createPasswordRecord,
+  greetingForHour,
   isPasswordRecord,
   normalizeProfileName,
   normalizeProfileTheme,
   profileInitial,
   verifyPasswordRecord
 } from "./profile.js";
+
+test("приветствие соответствует локальному часу", () => {
+  assert.equal(greetingForHour(4), "Доброй ночи");
+  assert.equal(greetingForHour(5), "Доброе утро");
+  assert.equal(greetingForHour(11), "Доброе утро");
+  assert.equal(greetingForHour(12), "Добрый день");
+  assert.equal(greetingForHour(17), "Добрый день");
+  assert.equal(greetingForHour(18), "Добрый вечер");
+  assert.equal(greetingForHour(22), "Добрый вечер");
+  assert.equal(greetingForHour(23), "Доброй ночи");
+});
 
 test("имя профиля нормализуется, а буква формируется из первого символа", () => {
   assert.equal(normalizeProfileName("  Анна   Мария  "), "Анна Мария");

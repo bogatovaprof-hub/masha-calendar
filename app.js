@@ -33,6 +33,15 @@ import {
   parseMoney,
   summarizeFinance
 } from "./finance.js";
+import {
+  PROFILE_THEME_COLORS,
+  createPasswordRecord,
+  isPasswordRecord,
+  normalizeProfileName,
+  normalizeProfileTheme,
+  profileInitial,
+  verifyPasswordRecord
+} from "./profile.js";
 
 const TYPE_LABELS = Object.freeze({ task: "Задача", income: "Поступление", expense: "Расход", payment: "Обязательный платёж" });
 const TYPE_GROUP_LABELS = Object.freeze({ task: "Задачи", income: "Поступления", expense: "Расходы", payment: "Обязательные платежи" });
@@ -41,6 +50,11 @@ const ACCOUNT_ORDER = Object.freeze(["account-sber", "account-tbank", "account-c
 const IMPORTANT_DATE_TAG_ID = "task-tag-important-date";
 const UPCOMING_PREVIEW_LIMIT = 3;
 const MAX_BACKUP_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_PROFILE_IMAGE_BYTES = 8 * 1024 * 1024;
+const PROFILE_NAME_KEY = "profileName";
+const PROFILE_AVATAR_KEY = "profileAvatar";
+const PROFILE_THEME_KEY = "profileTheme";
+const PASSWORD_STORAGE_KEY = "masha-calendar-password-lock-v1";
 
 const elements = {};
 const dialogOpeners = new WeakMap();
@@ -62,6 +76,7 @@ let categoryFormScope = "finance";
 let selectedFinanceAccountId = null;
 let pendingRestore = null;
 let clearDataStage = 1;
+let startupUnlocked = false;
 
 document.addEventListener("DOMContentLoaded", init);
 
@@ -73,9 +88,11 @@ async function init() {
   try {
     snapshot = await initializeDatabase();
     showFirstTip = !snapshot.settings.find((item) => item.key === "onboardingDismissed")?.value;
+    applyProfileAppearance();
     renderAll();
     await prepareOfflineMode();
     elements.appShell.setAttribute("aria-busy", "false");
+    continueStartupGate();
   } catch (error) {
     console.error("Calendar initialization failed", error);
     showFatalError(error);
@@ -84,7 +101,7 @@ async function init() {
 
 function cacheElements() {
   [
-    "appShell", "appHeaderTitle", "appHeaderSubtitle", "updateBanner", "applyUpdateButton", "previousMonth", "nextMonth", "calendarHeading",
+    "appShell", "appHeaderTitle", "appHeaderSubtitle", "profileAvatarButton", "profileAvatarImage", "profileAvatarInitial", "updateBanner", "applyUpdateButton", "previousMonth", "nextMonth", "calendarHeading",
     "calendarGrid", "selectedDayHeading", "addForDayButton", "showAllEntriesButton", "dayEntryList", "taskEntryList", "taskEmpty", "upcomingPaymentList", "upcomingPaymentEmpty", "firstTip",
     "monthFreeLabel", "monthFreeAmount", "monthIncomeAmount", "monthPaymentAmount", "monthExpenseAmount",
     "financeMonthLabel", "financeAccountStrip", "financeAccountFilter", "financeAccountFilterName", "resetFinanceAccountFilter", "expenseChart", "expenseChartTotal", "expenseChartEmpty",
@@ -104,7 +121,10 @@ function cacheElements() {
     "categoryDialog", "categoryDialogEyebrow", "categoryDialogTitle", "categoryForm", "categoryTypeField", "categoryType", "categoryName", "categoryFormError",
     "exportBackupButton", "importBackupButton", "openClearDataButton", "backupFileInput", "dataActionStatus",
     "restoreDialog", "backupPreviewMeta", "backupPreviewCounts", "restoreError", "confirmRestoreButton",
-    "clearDataDialog", "clearDataDialogTitle", "clearDataCopy", "clearDataError", "confirmClearDataButton"
+    "clearDataDialog", "clearDataDialogTitle", "clearDataCopy", "clearDataError", "confirmClearDataButton",
+    "profilePhotoButton", "profilePhotoImage", "profilePhotoInitial", "profileNameInput", "saveProfileNameButton", "removeProfilePhotoButton", "profilePhotoInput", "profileStatus", "themeOptions", "passwordStatus", "configurePasswordButton",
+    "firstProfileDialog", "firstProfileForm", "firstProfileName", "firstProfileError", "unlockDialog", "unlockForm", "unlockPassword", "unlockError", "unlockButton",
+    "passwordDialog", "passwordDialogTitle", "passwordForm", "currentPasswordField", "currentPassword", "newPassword", "confirmPassword", "passwordError", "removePasswordButton", "savePasswordButton"
   ].forEach((id) => { elements[id] = document.getElementById(id); });
 }
 
@@ -161,6 +181,19 @@ function bindEvents() {
     elements.restoreError.classList.add("is-hidden");
   });
   elements.clearDataDialog.addEventListener("close", resetClearDataDialog);
+  elements.profileAvatarButton.addEventListener("click", () => switchView("settings"));
+  elements.saveProfileNameButton.addEventListener("click", saveProfileNameFromSettings);
+  elements.profilePhotoButton.addEventListener("click", () => elements.profilePhotoInput.click());
+  elements.profilePhotoInput.addEventListener("change", saveProfilePhoto);
+  elements.removeProfilePhotoButton.addEventListener("click", removeProfilePhoto);
+  elements.themeOptions.addEventListener("change", saveProfileTheme);
+  elements.configurePasswordButton.addEventListener("click", openPasswordSettings);
+  elements.firstProfileForm.addEventListener("submit", saveFirstProfile);
+  elements.unlockForm.addEventListener("submit", unlockApplication);
+  elements.passwordForm.addEventListener("submit", savePasswordSettings);
+  elements.removePasswordButton.addEventListener("click", removePasswordSettings);
+  elements.firstProfileDialog.addEventListener("cancel", (event) => event.preventDefault());
+  elements.unlockDialog.addEventListener("cancel", (event) => event.preventDefault());
 
   document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.view));
@@ -186,6 +219,7 @@ function renderAll() {
   renderMonthSummary();
   renderSelectedDay();
   renderFinance();
+  renderProfileSettings();
   elements.firstTip.classList.toggle("is-hidden", !showFirstTip || snapshot.entries.length > 0);
 }
 
@@ -963,15 +997,312 @@ function collapseDirectoryAccordions() {
 
 function updateHeaderForView(viewName) {
   const monthLabel = capitalize(new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(activeMonth));
+  const profileName = currentProfileName();
   const headers = {
-    calendar: ["Планы и деньги", "Доброе утро, Маша"],
+    calendar: ["Планы и деньги", `Доброе утро, ${profileName}`],
     finance: ["Финансы", monthLabel],
     data: ["Справочники", "Счета, статьи и задачи"],
-    settings: ["Настройки", "Календарь Маши"]
+    settings: ["Настройки", profileName]
   };
   const [title, subtitle] = headers[viewName] || headers.calendar;
   elements.appHeaderTitle.textContent = title;
   elements.appHeaderSubtitle.textContent = subtitle;
+}
+
+function renderProfileSettings() {
+  const name = currentProfileName();
+  const avatar = settingValue(PROFILE_AVATAR_KEY, "");
+  const initial = profileInitial(name);
+  elements.profileNameInput.value = settingValue(PROFILE_NAME_KEY, "");
+  elements.profileAvatarInitial.textContent = initial;
+  elements.profilePhotoInitial.textContent = initial;
+  elements.profileAvatarButton.setAttribute("aria-label", `Открыть настройки профиля ${name}`);
+  setProfileImage(elements.profileAvatarImage, elements.profileAvatarInitial, avatar);
+  setProfileImage(elements.profilePhotoImage, elements.profilePhotoInitial, avatar);
+  elements.removeProfilePhotoButton.disabled = !avatar;
+  const theme = normalizeProfileTheme(settingValue(PROFILE_THEME_KEY, "plum"));
+  document.querySelectorAll('input[name="profileTheme"]').forEach((input) => { input.checked = input.value === theme; });
+  const passwordEnabled = Boolean(readPasswordRecord());
+  elements.passwordStatus.textContent = passwordEnabled ? "Включен" : "Выключен";
+  elements.configurePasswordButton.textContent = passwordEnabled ? "Изменить пароль" : "Настроить пароль";
+  updateHeaderForView(document.querySelector(".nav-item.is-active[data-view]")?.dataset.view || "calendar");
+}
+
+function applyProfileAppearance() {
+  const theme = normalizeProfileTheme(settingValue(PROFILE_THEME_KEY, "plum"));
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = PROFILE_THEME_COLORS[theme];
+}
+
+function continueStartupGate() {
+  const passwordRecord = readPasswordRecord();
+  if (passwordRecord && !startupUnlocked) {
+    document.body.classList.add("profile-pending");
+    elements.unlockError.classList.add("is-hidden");
+    if (!elements.unlockDialog.open) openDialog(elements.unlockDialog, null);
+    queueMicrotask(() => elements.unlockPassword.focus());
+    return;
+  }
+  if (!settingValue(PROFILE_NAME_KEY, "")) {
+    document.body.classList.add("profile-pending");
+    elements.firstProfileError.classList.add("is-hidden");
+    if (!elements.firstProfileDialog.open) openDialog(elements.firstProfileDialog, null);
+    queueMicrotask(() => elements.firstProfileName.focus());
+    return;
+  }
+  document.body.classList.remove("profile-pending");
+}
+
+async function saveFirstProfile(event) {
+  event.preventDefault();
+  const name = normalizeProfileName(elements.firstProfileName.value);
+  if (!isValidProfileName(name)) {
+    showInlineError(elements.firstProfileError, "Введите имя длиной от 1 до 40 символов.");
+    return;
+  }
+  elements.firstProfileError.classList.add("is-hidden");
+  try {
+    await saveSetting(PROFILE_NAME_KEY, name);
+    elements.firstProfileName.value = "";
+    closeDialog(elements.firstProfileDialog, false);
+    renderProfileSettings();
+    continueStartupGate();
+  } catch {
+    showInlineError(elements.firstProfileError, "Не удалось сохранить имя. Попробуйте ещё раз.");
+  }
+}
+
+async function saveProfileNameFromSettings() {
+  const name = normalizeProfileName(elements.profileNameInput.value);
+  if (!isValidProfileName(name)) {
+    showProfileStatus("Введите имя длиной от 1 до 40 символов.", true);
+    return;
+  }
+  try {
+    await saveSetting(PROFILE_NAME_KEY, name);
+    renderProfileSettings();
+    showProfileStatus("Имя сохранено.");
+  } catch {
+    showProfileStatus("Не удалось сохранить имя.", true);
+  }
+}
+
+async function saveProfilePhoto(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  if (!file.type.startsWith("image/")) {
+    showProfileStatus("Выберите файл изображения.", true);
+    return;
+  }
+  if (file.size > MAX_PROFILE_IMAGE_BYTES) {
+    showProfileStatus("Изображение слишком большое. Максимальный размер — 8 МБ.", true);
+    return;
+  }
+  try {
+    const dataUrl = await prepareProfileImage(file);
+    await saveSetting(PROFILE_AVATAR_KEY, dataUrl);
+    renderProfileSettings();
+    showProfileStatus("Изображение профиля сохранено на устройстве.");
+  } catch {
+    showProfileStatus("Не удалось обработать изображение.", true);
+  }
+}
+
+async function removeProfilePhoto() {
+  try {
+    await saveSetting(PROFILE_AVATAR_KEY, "");
+    renderProfileSettings();
+    showProfileStatus("Изображение удалено. Показывается первая буква имени.");
+  } catch {
+    showProfileStatus("Не удалось удалить изображение.", true);
+  }
+}
+
+async function saveProfileTheme(event) {
+  const input = event.target.closest('input[name="profileTheme"]');
+  if (!input) return;
+  const theme = normalizeProfileTheme(input.value);
+  try {
+    await saveSetting(PROFILE_THEME_KEY, theme);
+    applyProfileAppearance();
+    renderProfileSettings();
+    showProfileStatus("Цветовая гамма сохранена.");
+  } catch {
+    showProfileStatus("Не удалось сохранить цветовую гамму.", true);
+  }
+}
+
+function openPasswordSettings() {
+  const enabled = Boolean(readPasswordRecord());
+  elements.passwordDialogTitle.textContent = enabled ? "Изменить пароль" : "Настроить пароль";
+  elements.currentPasswordField.classList.toggle("is-hidden", !enabled);
+  elements.currentPassword.required = enabled;
+  elements.removePasswordButton.classList.toggle("is-hidden", !enabled);
+  elements.currentPassword.value = "";
+  elements.newPassword.value = "";
+  elements.confirmPassword.value = "";
+  elements.passwordError.classList.add("is-hidden");
+  openDialog(elements.passwordDialog, elements.configurePasswordButton);
+}
+
+async function savePasswordSettings(event) {
+  event.preventDefault();
+  const existing = readPasswordRecord();
+  elements.passwordError.classList.add("is-hidden");
+  if (existing && !(await verifyPasswordRecord(elements.currentPassword.value, existing))) {
+    showInlineError(elements.passwordError, "Текущий пароль указан неверно.");
+    return;
+  }
+  if (elements.newPassword.value.length < 4) {
+    showInlineError(elements.passwordError, "Новый пароль должен содержать не менее 4 символов.");
+    return;
+  }
+  if (elements.newPassword.value !== elements.confirmPassword.value) {
+    showInlineError(elements.passwordError, "Пароли не совпадают.");
+    return;
+  }
+  elements.savePasswordButton.disabled = true;
+  try {
+    const record = await createPasswordRecord(elements.newPassword.value);
+    localStorage.setItem(PASSWORD_STORAGE_KEY, JSON.stringify(record));
+    startupUnlocked = true;
+    closeDialog(elements.passwordDialog);
+    renderProfileSettings();
+    showProfileStatus("Локальная защита паролем включена.");
+  } catch {
+    showInlineError(elements.passwordError, "Не удалось сохранить пароль в этом браузере.");
+  } finally {
+    elements.savePasswordButton.disabled = false;
+  }
+}
+
+async function removePasswordSettings() {
+  const existing = readPasswordRecord();
+  if (!existing) {
+    closeDialog(elements.passwordDialog);
+    renderProfileSettings();
+    return;
+  }
+  elements.passwordError.classList.add("is-hidden");
+  if (!(await verifyPasswordRecord(elements.currentPassword.value, existing))) {
+    showInlineError(elements.passwordError, "Введите правильный текущий пароль, чтобы отключить защиту.");
+    return;
+  }
+  clearPasswordRecord();
+  startupUnlocked = false;
+  closeDialog(elements.passwordDialog);
+  renderProfileSettings();
+  showProfileStatus("Локальная защита паролем отключена.");
+}
+
+async function unlockApplication(event) {
+  event.preventDefault();
+  const record = readPasswordRecord();
+  if (!record) {
+    startupUnlocked = true;
+    closeDialog(elements.unlockDialog, false);
+    continueStartupGate();
+    return;
+  }
+  elements.unlockButton.disabled = true;
+  elements.unlockError.classList.add("is-hidden");
+  try {
+    if (!(await verifyPasswordRecord(elements.unlockPassword.value, record))) {
+      showInlineError(elements.unlockError, "Неверный пароль.");
+      elements.unlockPassword.select();
+      return;
+    }
+    startupUnlocked = true;
+    elements.unlockPassword.value = "";
+    closeDialog(elements.unlockDialog, false);
+    continueStartupGate();
+  } finally {
+    elements.unlockButton.disabled = false;
+  }
+}
+
+function readPasswordRecord() {
+  try {
+    const raw = localStorage.getItem(PASSWORD_STORAGE_KEY);
+    if (!raw) return null;
+    const record = JSON.parse(raw);
+    if (isPasswordRecord(record)) return record;
+    clearPasswordRecord();
+    return null;
+  } catch {
+    clearPasswordRecord();
+    return null;
+  }
+}
+
+function clearPasswordRecord() {
+  try { localStorage.removeItem(PASSWORD_STORAGE_KEY); } catch { /* Хранилище браузера недоступно. */ }
+}
+
+async function saveSetting(key, value) {
+  const item = { key, value };
+  await putOne(STORES.settings, item);
+  const index = snapshot.settings.findIndex((setting) => setting.key === key);
+  if (index >= 0) snapshot.settings[index] = item;
+  else snapshot.settings.push(item);
+}
+
+function settingValue(key, fallback = "") {
+  return snapshot?.settings?.find((item) => item.key === key)?.value ?? fallback;
+}
+
+function currentProfileName() {
+  return normalizeProfileName(settingValue(PROFILE_NAME_KEY, "")) || "Маша";
+}
+
+function isValidProfileName(value) {
+  return value.length >= 1 && value.length <= 40;
+}
+
+function setProfileImage(image, fallback, dataUrl) {
+  const hasImage = typeof dataUrl === "string" && dataUrl.startsWith("data:image/");
+  image.classList.toggle("is-hidden", !hasImage);
+  fallback.classList.toggle("is-hidden", hasImage);
+  if (hasImage) image.src = dataUrl;
+  else image.removeAttribute("src");
+}
+
+function showProfileStatus(message, isError = false) {
+  elements.profileStatus.textContent = message;
+  elements.profileStatus.classList.toggle("is-error", isError);
+  elements.profileStatus.classList.remove("is-hidden");
+}
+
+function prepareProfileImage(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    image.onload = () => {
+      try {
+        const side = Math.min(image.naturalWidth, image.naturalHeight);
+        const sourceX = Math.floor((image.naturalWidth - side) / 2);
+        const sourceY = Math.floor((image.naturalHeight - side) / 2);
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 256;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Canvas unavailable");
+        context.drawImage(image, sourceX, sourceY, side, side, 0, 0, 256, 256);
+        resolve(canvas.toDataURL("image/jpeg", 0.86));
+      } catch (error) {
+        reject(error);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Image load failed"));
+    };
+    image.src = objectUrl;
+  });
 }
 
 async function prepareOfflineMode() {
@@ -1052,8 +1383,10 @@ async function restoreBackup() {
     snapshot = await replaceDatabaseData(pendingRestore.data);
     selectedFinanceAccountId = null;
     showFirstTip = !snapshot.settings.find((item) => item.key === "onboardingDismissed")?.value;
+    applyProfileAppearance();
     closeDialog(elements.restoreDialog);
     renderAll();
+    continueStartupGate();
     showDataStatus("Данные успешно восстановлены из резервной копии.");
   } catch (error) {
     console.error("Backup restore failed", error);
@@ -1090,14 +1423,18 @@ async function advanceClearData() {
   elements.clearDataError.classList.add("is-hidden");
   try {
     snapshot = await resetDatabaseData();
+    clearPasswordRecord();
+    startupUnlocked = false;
     selectedFinanceAccountId = null;
     currentOccurrence = null;
     activeMonth = startOfMonth(new Date());
     selectedDate = toDateString(new Date());
     showFirstTip = true;
     closeDialog(elements.clearDataDialog);
+    applyProfileAppearance();
     renderAll();
     showDataStatus("Все данные удалены. Начальные счета и статьи восстановлены.");
+    continueStartupGate();
   } catch (error) {
     console.error("Data reset failed", error);
     elements.clearDataError.textContent = "Очистка не выполнена. Текущие данные сохранены.";
@@ -1134,6 +1471,7 @@ function applyWaitingUpdate() {
 }
 
 function showFatalError(error) {
+  document.body.classList.remove("profile-pending");
   document.querySelectorAll(".view").forEach((view) => view.classList.remove("is-active"));
   elements.fatalError.classList.remove("is-hidden");
   elements.fatalErrorMessage.textContent = error instanceof Error ? error.message : "Неизвестная ошибка локального хранилища";

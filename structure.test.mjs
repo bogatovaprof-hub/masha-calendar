@@ -10,10 +10,20 @@ test("HTML не содержит повторных id", () => {
 
 test("офлайн-оболочка содержит все исполняемые модули", () => {
   const worker = readFileSync(new URL("./service-worker.js", import.meta.url), "utf8");
-  for (const file of ["app.js", "db.js", "backup.js", "finance.js", "recurrence.js"]) {
+  for (const file of ["app.js", "db.js", "backup.js", "finance.js", "profile.js", "recurrence.js"]) {
     assert.equal(existsSync(new URL(`./${file}`, import.meta.url)), true, `Отсутствует ${file}`);
     assert.match(worker, new RegExp(`\\./${file.replace(".", "\\.")}`), `${file} отсутствует в APP_SHELL`);
   }
+});
+
+test("профиль, темы и локальная защита доступны в настройках", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  for (const id of ["profileNameInput", "profilePhotoInput", "themeOptions", "configurePasswordButton", "firstProfileDialog", "unlockDialog"]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /value="plum"/);
+  assert.match(html, /value="masculine"/);
+  assert.match(html, /value="olive"/);
 });
 
 test("справочники сгруппированы в четыре закрытых блока", () => {

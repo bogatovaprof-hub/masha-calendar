@@ -40,7 +40,12 @@ function validSnapshot() {
       id: "entry-payment|2027-01-15", seriesId: "entry-payment", occurrenceDate: "2027-01-15", action: "delete", data: null,
       createdAt: now, updatedAt: now
     }],
-    settings: [{ key: "onboardingDismissed", value: true }],
+    settings: [
+      { key: "onboardingDismissed", value: true },
+      { key: "profileName", value: "Анна" },
+      { key: "profileTheme", value: "olive" },
+      { key: "profileAvatar", value: "data:image/jpeg;base64,dGVzdA==" }
+    ],
     metadata: [{ key: "ignored", value: true }]
   };
 }
@@ -89,7 +94,7 @@ test("экспорт и импорт нормализуют старую зад�
 
 test("счётчики описывают состав резервной копии", () => {
   assert.deepEqual(backupCounts(validBackup().data), {
-    accounts: 1, categories: 2, taskTags: 1, entries: 2, seriesExceptions: 1, settings: 1
+    accounts: 1, categories: 2, taskTags: 1, entries: 2, seriesExceptions: 1, settings: 4
   });
 });
 

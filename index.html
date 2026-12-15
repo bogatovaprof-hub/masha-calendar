@@ -14,14 +14,17 @@
   <link rel="stylesheet" href="styles.css">
   <title>Календарь Маши</title>
 </head>
-<body>
+<body class="profile-pending">
   <div class="app-shell" id="appShell" aria-busy="true">
     <header class="topbar">
       <div>
         <h1 id="appHeaderTitle">Планы и деньги</h1>
         <p class="header-subtitle" id="appHeaderSubtitle">Доброе утро, Маша</p>
       </div>
-      <div class="avatar" aria-label="Профиль Маши">М</div>
+      <button class="avatar" id="profileAvatarButton" type="button" aria-label="Открыть настройки профиля">
+        <img class="avatar-image is-hidden" id="profileAvatarImage" alt="">
+        <span id="profileAvatarInitial" aria-hidden="true">М</span>
+      </button>
     </header>
 
     <div class="update-banner is-hidden" id="updateBanner" role="status">
@@ -179,6 +182,60 @@
       </section>
 
       <section class="view" id="settingsView" aria-label="Настройки">
+        <section class="panel profile-panel">
+          <p class="eyebrow">Профиль</p>
+          <h2>Имя и изображение</h2>
+          <div class="profile-editor">
+            <button class="profile-photo-preview" id="profilePhotoButton" type="button" aria-label="Выбрать изображение профиля">
+              <img class="profile-photo-image is-hidden" id="profilePhotoImage" alt="">
+              <span id="profilePhotoInitial" aria-hidden="true">М</span>
+            </button>
+            <div class="profile-editor-fields">
+              <label class="field compact-settings-field">Имя
+                <input id="profileNameInput" type="text" maxlength="40" autocomplete="name" placeholder="Как к вам обращаться">
+              </label>
+              <div class="profile-inline-actions">
+                <button class="primary-button compact-button" id="saveProfileNameButton" type="button">Сохранить имя</button>
+                <button class="secondary-button compact-button" id="removeProfilePhotoButton" type="button">Удалить фото</button>
+              </div>
+            </div>
+          </div>
+          <input class="visually-hidden" id="profilePhotoInput" type="file" accept="image/*">
+          <p class="data-action-status is-hidden" id="profileStatus" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel theme-panel">
+          <p class="eyebrow">Оформление</p>
+          <h2>Цветовая гамма</h2>
+          <div class="theme-options" id="themeOptions">
+            <label class="theme-option">
+              <input type="radio" name="profileTheme" value="plum">
+              <span class="theme-swatch theme-swatch-plum" aria-hidden="true"></span>
+              <strong>Сливовая</strong>
+            </label>
+            <label class="theme-option">
+              <input type="radio" name="profileTheme" value="masculine">
+              <span class="theme-swatch theme-swatch-masculine" aria-hidden="true"></span>
+              <strong>Мужская</strong>
+            </label>
+            <label class="theme-option">
+              <input type="radio" name="profileTheme" value="olive">
+              <span class="theme-swatch theme-swatch-olive" aria-hidden="true"></span>
+              <strong>Оливковая</strong>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel password-panel">
+          <p class="eyebrow">Защита входа</p>
+          <div class="panel-heading">
+            <h2>Локальный пароль</h2>
+            <span class="version-badge" id="passwordStatus">Выключен</span>
+          </div>
+          <p class="section-note">Необязательная блокировка на этом устройстве. Она не шифрует IndexedDB и не является серверной авторизацией.</p>
+          <button class="secondary-button" id="configurePasswordButton" type="button">Настроить пароль</button>
+        </section>
+
         <section class="panel settings-panel">
           <p class="eyebrow">Программа</p>
           <h2 id="settingsHeading">Настройки основы</h2>
@@ -228,6 +285,83 @@
       <button class="nav-item" data-view="settings" type="button"><span aria-hidden="true">⚙</span>Настройки</button>
     </nav>
   </div>
+
+  <dialog class="modal compact-modal required-modal" id="firstProfileDialog" aria-labelledby="firstProfileDialogTitle">
+    <article class="modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Первый вход</p>
+          <h2 id="firstProfileDialogTitle">Как к вам обращаться?</h2>
+        </div>
+      </header>
+      <form id="firstProfileForm">
+        <div class="compact-form-body">
+          <label class="field">Ваше имя
+            <input id="firstProfileName" type="text" maxlength="40" autocomplete="name" required autofocus placeholder="Например, Маша">
+          </label>
+          <p class="section-note">Имя будет видно только в приложении и сохранится на этом устройстве.</p>
+          <p class="form-error is-hidden" id="firstProfileError" role="alert"></p>
+        </div>
+        <footer class="modal-actions">
+          <button class="primary-button" type="submit">Продолжить</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
+
+  <dialog class="modal compact-modal required-modal" id="unlockDialog" aria-labelledby="unlockDialogTitle">
+    <article class="modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Защита входа</p>
+          <h2 id="unlockDialogTitle">Введите пароль</h2>
+        </div>
+      </header>
+      <form id="unlockForm">
+        <div class="compact-form-body">
+          <label class="field">Пароль
+            <input id="unlockPassword" type="password" maxlength="100" autocomplete="current-password" required>
+          </label>
+          <p class="form-error is-hidden" id="unlockError" role="alert"></p>
+        </div>
+        <footer class="modal-actions">
+          <button class="primary-button" id="unlockButton" type="submit">Войти</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
+
+  <dialog class="modal compact-modal" id="passwordDialog" aria-labelledby="passwordDialogTitle">
+    <article class="modal-card">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Защита входа</p>
+          <h2 id="passwordDialogTitle">Настроить пароль</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog="passwordDialog" aria-label="Закрыть">×</button>
+      </header>
+      <form id="passwordForm">
+        <div class="compact-form-body">
+          <label class="field is-hidden" id="currentPasswordField">Текущий пароль
+            <input id="currentPassword" type="password" maxlength="100" autocomplete="current-password">
+          </label>
+          <label class="field">Новый пароль
+            <input id="newPassword" type="password" minlength="4" maxlength="100" autocomplete="new-password" required>
+          </label>
+          <label class="field">Повторите пароль
+            <input id="confirmPassword" type="password" minlength="4" maxlength="100" autocomplete="new-password" required>
+          </label>
+          <p class="section-note">Минимум 4 символа. Пароль действует только в этом браузере и не попадает в резервную копию.</p>
+          <p class="form-error is-hidden" id="passwordError" role="alert"></p>
+        </div>
+        <footer class="modal-actions password-actions">
+          <button class="danger-button is-hidden" id="removePasswordButton" type="button">Отключить</button>
+          <button class="secondary-button" type="button" data-close-dialog="passwordDialog">Отмена</button>
+          <button class="primary-button" id="savePasswordButton" type="submit">Сохранить</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
 
   <dialog class="modal" id="detailDialog" aria-labelledby="detailTitle">
     <article class="modal-card detail-modal-card">

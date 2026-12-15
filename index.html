@@ -132,36 +132,50 @@
           </div>
         </div>
 
-        <section class="panel directory-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">Карты, кредиты и наличные</p><h2>Счета</h2></div>
-            <button class="primary-button compact-button" id="addAccountButton" type="button">Добавить</button>
+        <details class="panel directory-panel directory-accordion" data-directory-accordion>
+          <summary class="directory-summary">
+            <span><span class="eyebrow">Карты, кредиты и наличные</span><strong>Счета</strong></span>
+            <span class="directory-toggle" aria-hidden="true"></span>
+          </summary>
+          <div class="directory-body">
+            <div class="directory-action-row"><button class="primary-button compact-button" id="addAccountButton" type="button">Добавить</button></div>
+            <p class="section-note">Остатки и задолженности меняются вручную.</p>
+            <div class="account-list" id="accountList"></div>
           </div>
-          <p class="section-note">Остатки и задолженности меняются вручную.</p>
-          <div class="account-list" id="accountList"></div>
-        </section>
+        </details>
 
-        <section class="panel directory-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">Поступления и списания</p><h2>Финансовые статьи</h2></div>
-            <button class="secondary-button compact-button" id="addFinanceCategoryButton" type="button">Добавить</button>
+        <details class="panel directory-panel directory-accordion" data-directory-accordion>
+          <summary class="directory-summary">
+            <span><span class="eyebrow">Поступления и списания</span><strong>Финансовые статьи</strong></span>
+            <span class="directory-toggle" aria-hidden="true"></span>
+          </summary>
+          <div class="directory-body">
+            <div class="directory-action-row"><button class="secondary-button compact-button" id="addFinanceCategoryButton" type="button">Добавить</button></div>
+            <div class="category-groups" id="financialCategoryGroups"></div>
           </div>
-          <div class="category-groups" id="financialCategoryGroups"></div>
-        </section>
+        </details>
 
-        <section class="panel directory-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">Для группировки дел</p><h2>Категории задач</h2></div>
-            <button class="secondary-button compact-button" id="addTaskCategoryButton" type="button">Добавить</button>
+        <details class="panel directory-panel directory-accordion" data-directory-accordion>
+          <summary class="directory-summary">
+            <span><span class="eyebrow">Для группировки дел</span><strong>Категории задач</strong></span>
+            <span class="directory-toggle" aria-hidden="true"></span>
+          </summary>
+          <div class="directory-body">
+            <div class="directory-action-row"><button class="secondary-button compact-button" id="addTaskCategoryButton" type="button">Добавить</button></div>
+            <div class="category-groups" id="taskCategoryGroups"></div>
           </div>
-          <div class="category-groups" id="taskCategoryGroups"></div>
-        </section>
+        </details>
 
-        <section class="panel directory-panel">
-          <div class="panel-heading"><div><p class="eyebrow">Дополнительный признак</p><h2>Метки задач</h2></div></div>
-          <p class="section-note">Метка не заменяет категорию и может использоваться вместе с ней.</p>
-          <div class="task-tag-list" id="taskTagList"></div>
-        </section>
+        <details class="panel directory-panel directory-accordion" data-directory-accordion>
+          <summary class="directory-summary">
+            <span><span class="eyebrow">Дополнительный признак</span><strong>Метки задач</strong></span>
+            <span class="directory-toggle" aria-hidden="true"></span>
+          </summary>
+          <div class="directory-body">
+            <p class="section-note">Метка не заменяет категорию и может использоваться вместе с ней.</p>
+            <div class="task-tag-list" id="taskTagList"></div>
+          </div>
+        </details>
       </section>
 
       <section class="view" id="settingsView" aria-label="Настройки">
@@ -285,7 +299,7 @@
             <input id="entryDate" name="date" type="date" required>
           </label>
 
-          <div class="time-fields">
+          <div class="time-fields" id="entryTimeFields">
             <label class="field reference-field">
               <span>Время начала</span>
               <input id="entryStartTime" name="startTime" type="time" step="60">

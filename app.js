@@ -93,7 +93,7 @@ function cacheElements() {
     "accountList", "financialCategoryGroups", "taskCategoryGroups", "taskTagList", "appVersion", "offlineStatus", "fatalError", "fatalErrorMessage", "retryButton",
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
-    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryStartTime", "entryEndTime", "entryCategoryLabel", "entryCategory", "taskTagField", "entryTaskTag", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
+    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryTimeFields", "entryStartTime", "entryEndTime", "entryCategoryLabel", "entryCategory", "taskTagField", "entryTaskTag", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
     "extraFieldGrid", "openNoteButton", "noteSummary", "openRepeatButton", "repeatSummary", "noteDialog",
     "noteDoneButton", "repeatDialog", "repeatDoneButton", "recurrenceError",
     "repeatBox", "repeatFrequency", "repeatIntervalField", "repeatInterval", "repeatIntervalUnit", "weekDaysField",
@@ -663,6 +663,7 @@ function updateTypeFields(preferredCategory = elements.entryCategory.value, pref
   elements.accountField.classList.toggle("is-hidden", isTask);
   elements.entryDateLabel.textContent = entryMode === "outgoing" ? "Дата первого платежа" : entryMode === "income" ? "Дата поступления" : "Дата";
   elements.entryAccountLabel.textContent = entryMode === "income" ? "Счёт зачисления" : "Счёт списания";
+  syncEntryTimeFields();
 }
 
 function handleEntryModeClick(event) {
@@ -683,9 +684,20 @@ function syncEntryModeButtons() {
 }
 
 function syncOutgoingTypeFromCategory() {
-  if (entryMode !== "outgoing") return;
-  const category = snapshot.categories.find((item) => item.id === elements.entryCategory.value);
-  if (category && (category.type === "expense" || category.type === "payment")) elements.entryType.value = category.type;
+  if (entryMode === "outgoing") {
+    const category = snapshot.categories.find((item) => item.id === elements.entryCategory.value);
+    if (category && (category.type === "expense" || category.type === "payment")) elements.entryType.value = category.type;
+  }
+  syncEntryTimeFields();
+}
+
+function syncEntryTimeFields() {
+  const hidden = elements.entryType.value === "payment";
+  elements.entryTimeFields.classList.toggle("is-hidden", hidden);
+  if (hidden) {
+    elements.entryStartTime.value = "";
+    elements.entryEndTime.value = "";
+  }
 }
 
 function syncRecurrenceFields() {
@@ -813,11 +825,13 @@ function validateForm() {
   if (!title) return invalid("Введите название записи.", elements.entryTitle);
   if (title.length > 100) return invalid("Название должно быть не длиннее 100 символов.", elements.entryTitle);
   if (!isDateString(elements.entryDate.value)) return invalid("Выберите дату.", elements.entryDate);
-  const startTime = elements.entryStartTime.value;
-  const endTime = elements.entryEndTime.value;
-  if ((startTime && !endTime) || (!startTime && endTime)) return invalid("Укажите и время начала, и время окончания.", startTime ? elements.entryEndTime : elements.entryStartTime);
-  if (startTime && (!isTimeString(startTime) || !isTimeString(endTime))) return invalid("Укажите время с точностью до минуты.", !isTimeString(startTime) ? elements.entryStartTime : elements.entryEndTime);
-  if (startTime && endTime <= startTime) return invalid("Время окончания должно быть позже времени начала.", elements.entryEndTime);
+  if (elements.entryType.value !== "payment") {
+    const startTime = elements.entryStartTime.value;
+    const endTime = elements.entryEndTime.value;
+    if ((startTime && !endTime) || (!startTime && endTime)) return invalid("Укажите и время начала, и время окончания.", startTime ? elements.entryEndTime : elements.entryStartTime);
+    if (startTime && (!isTimeString(startTime) || !isTimeString(endTime))) return invalid("Укажите время с точностью до минуты.", !isTimeString(startTime) ? elements.entryStartTime : elements.entryEndTime);
+    if (startTime && endTime <= startTime) return invalid("Время окончания должно быть позже времени начала.", elements.entryEndTime);
+  }
   if (!elements.entryCategory.value) return invalid(elements.entryType.value === "task" ? "Выберите категорию задачи." : "Выберите статью.", elements.entryCategory);
   if (elements.entryType.value !== "task") {
     if (!elements.entryAccount.value) return invalid("Выберите счёт.", elements.entryAccount);
@@ -838,8 +852,8 @@ function collectFormFields() {
     type,
     title: elements.entryTitle.value.trim(),
     date: elements.entryDate.value,
-    startTime: elements.entryStartTime.value,
-    endTime: elements.entryEndTime.value,
+    startTime: type === "payment" ? "" : elements.entryStartTime.value,
+    endTime: type === "payment" ? "" : elements.entryEndTime.value,
     categoryId: elements.entryCategory.value,
     taskTagId: type === "task" ? (elements.entryTaskTag.value || null) : null,
     accountId: type === "task" ? null : elements.entryAccount.value,
@@ -935,11 +949,16 @@ function returnToToday() {
 }
 
 function switchView(viewName) {
+  if (viewName === "data") collapseDirectoryAccordions();
   document.querySelectorAll(".view").forEach((view) => view.classList.remove("is-active"));
   document.getElementById(`${viewName}View`).classList.add("is-active");
   document.querySelectorAll(".nav-item[data-view]").forEach((button) => button.classList.toggle("is-active", button.dataset.view === viewName));
   updateHeaderForView(viewName);
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function collapseDirectoryAccordions() {
+  document.querySelectorAll("[data-directory-accordion]").forEach((section) => { section.open = false; });
 }
 
 function updateHeaderForView(viewName) {
@@ -1178,6 +1197,7 @@ function compareOccurrences(a, b) {
     || String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
 }
 function formatTimeRange(item) {
+  if (item?.type === "payment") return "";
   return isTimeString(item?.startTime) && isTimeString(item?.endTime) ? `${item.startTime}–${item.endTime}` : "";
 }
 function isTimeString(value) {

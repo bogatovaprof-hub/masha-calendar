@@ -146,6 +146,19 @@ h2 { margin-bottom: 0; font-size: 1.15rem; letter-spacing: -.02em; }
 .category-delete-button { width: 32px; border-radius: 0 999px 999px 0; }
 .categories-panel { padding: 15px; }
 .directory-panel { overflow: hidden; }
+.directory-accordion { padding: 0; }
+.directory-summary { min-height: 68px; padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; cursor: pointer; }
+.directory-summary::-webkit-details-marker { display: none; }
+.directory-summary > span:first-child { min-width: 0; }
+.directory-summary .eyebrow { display: block; margin-bottom: 4px; }
+.directory-summary strong { display: block; overflow: hidden; color: var(--ink); font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+.directory-summary:focus-visible { outline: 3px solid rgba(126, 83, 117, .24); outline-offset: -3px; }
+.directory-toggle { width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center; border-radius: 10px; color: var(--plum-dark); background: var(--plum-soft); font-size: 1.15rem; font-weight: 800; }
+.directory-toggle::before { content: "+"; }
+.directory-accordion[open] .directory-toggle::before { content: "−"; }
+.directory-body { padding: 12px 15px 15px; border-top: 1px solid var(--line); }
+.directory-action-row { margin-bottom: 10px; display: flex; justify-content: flex-end; }
+.directory-body .section-note { margin-top: 0; }
 .task-tag-list { display: grid; gap: 8px; }
 .task-tag-row { min-height: 58px; padding: 10px 12px; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 14px; background: #fffafc; }
 .task-tag-marker { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; color: #a2546a; background: #fae9ee; font-size: 1rem; }

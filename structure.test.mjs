@@ -15,3 +15,10 @@ test("офлайн-оболочка содержит все исполняемы
     assert.match(worker, new RegExp(`\\./${file.replace(".", "\\.")}`), `${file} отсутствует в APP_SHELL`);
   }
 });
+
+test("справочники сгруппированы в четыре закрытых блока", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const accordions = [...html.matchAll(/<details\b[^>]*\bdata-directory-accordion\b[^>]*>/g)].map((match) => match[0]);
+  assert.equal(accordions.length, 4);
+  assert.equal(accordions.every((tag) => !/\bopen\b/.test(tag)), true);
+});

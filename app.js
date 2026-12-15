@@ -119,7 +119,7 @@ function bindEvents() {
   elements.resetFinanceAccountFilter.addEventListener("click", resetFinanceAccountFilter);
   elements.addForDayButton.addEventListener("click", () => openCreateForm(selectedDate, elements.addForDayButton));
   elements.showAllEntriesButton.addEventListener("click", () => { showAllUpcoming = !showAllUpcoming; renderSelectedDay(); });
-  elements.globalAddButton.addEventListener("click", () => openCreateForm(selectedDate, elements.globalAddButton));
+  elements.globalAddButton.addEventListener("click", openCreateFromActiveView);
   elements.retryButton.addEventListener("click", () => window.location.reload());
   elements.applyUpdateButton.addEventListener("click", applyWaitingUpdate);
   elements.closeFirstTip.addEventListener("click", () => dismissFirstTip());
@@ -568,8 +568,19 @@ function openDetail(occurrence, opener) {
   openDialog(elements.detailDialog, opener);
 }
 
-function openCreateForm(date, opener) {
-  const initial = { type: "task", title: "", date, startTime: "", endTime: "", categoryId: firstCategoryId("task"), taskTagId: "", accountId: "", amount: "", note: "", recurrence: normalizeRecurrence() };
+function openCreateFromActiveView() {
+  const activeView = document.querySelector(".nav-item.is-active[data-view]")?.dataset.view || "calendar";
+  if (activeView !== "finance") {
+    openCreateForm(selectedDate, elements.globalAddButton);
+    return;
+  }
+  const selectedAccount = snapshot.accounts.find((account) => account.id === selectedFinanceAccountId) || null;
+  const type = selectedAccount && ["creditCard", "loan"].includes(selectedAccount.kind) ? "payment" : "income";
+  openCreateForm(selectedDate, elements.globalAddButton, type, selectedAccount?.id || "");
+}
+
+function openCreateForm(date, opener, type = "task", accountId = "") {
+  const initial = { type, title: "", date, startTime: "", endTime: "", categoryId: firstCategoryId(type), taskTagId: "", accountId, amount: "", note: "", recurrence: normalizeRecurrence() };
   formContext = { mode: "create", scope: "single", original: null };
   populateForm(initial, "Добавить в календарь", "Новая запись", true);
   openDialog(elements.entryDialog, opener);

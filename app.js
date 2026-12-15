@@ -692,7 +692,7 @@ function syncOutgoingTypeFromCategory() {
 }
 
 function syncEntryTimeFields() {
-  const hidden = elements.entryType.value === "payment";
+  const hidden = elements.entryType.value !== "task";
   elements.entryTimeFields.classList.toggle("is-hidden", hidden);
   if (hidden) {
     elements.entryStartTime.value = "";
@@ -825,7 +825,7 @@ function validateForm() {
   if (!title) return invalid("Введите название записи.", elements.entryTitle);
   if (title.length > 100) return invalid("Название должно быть не длиннее 100 символов.", elements.entryTitle);
   if (!isDateString(elements.entryDate.value)) return invalid("Выберите дату.", elements.entryDate);
-  if (elements.entryType.value !== "payment") {
+  if (elements.entryType.value === "task") {
     const startTime = elements.entryStartTime.value;
     const endTime = elements.entryEndTime.value;
     if ((startTime && !endTime) || (!startTime && endTime)) return invalid("Укажите и время начала, и время окончания.", startTime ? elements.entryEndTime : elements.entryStartTime);
@@ -852,8 +852,8 @@ function collectFormFields() {
     type,
     title: elements.entryTitle.value.trim(),
     date: elements.entryDate.value,
-    startTime: type === "payment" ? "" : elements.entryStartTime.value,
-    endTime: type === "payment" ? "" : elements.entryEndTime.value,
+    startTime: type === "task" ? elements.entryStartTime.value : "",
+    endTime: type === "task" ? elements.entryEndTime.value : "",
     categoryId: elements.entryCategory.value,
     taskTagId: type === "task" ? (elements.entryTaskTag.value || null) : null,
     accountId: type === "task" ? null : elements.entryAccount.value,
@@ -1197,7 +1197,7 @@ function compareOccurrences(a, b) {
     || String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
 }
 function formatTimeRange(item) {
-  if (item?.type === "payment") return "";
+  if (item?.type !== "task") return "";
   return isTimeString(item?.startTime) && isTimeString(item?.endTime) ? `${item.startTime}–${item.endTime}` : "";
 }
 function isTimeString(value) {

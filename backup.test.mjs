@@ -23,12 +23,14 @@ function validSnapshot() {
     entries: [
       {
         id: "entry-task", seriesId: null, type: "task", title: "День рождения Маши", date: "2026-12-12",
+        startTime: "10:05", endTime: "11:40",
         categoryId: "category-task", taskTagId: "tag-important", accountId: null, amount: null, note: "Позвонить маме",
         recurrence: { frequency: "none", interval: 1, weekDays: [], monthMode: "dayOfMonth", endMode: "never", endDate: "", endCount: null },
         createdAt: now, updatedAt: now
       },
       {
         id: "entry-payment", seriesId: "entry-payment", type: "payment", title: "Кредит № 1", date: "2026-12-15",
+        startTime: "", endTime: "",
         categoryId: "category-payment", taskTagId: null, accountId: "account-1", amount: 12300, note: "",
         recurrence: { frequency: "monthly", interval: 1, weekDays: [], monthMode: "dayOfMonth", endMode: "never", endDate: "", endCount: null },
         createdAt: now, updatedAt: now
@@ -44,7 +46,7 @@ function validSnapshot() {
 }
 
 function validBackup() {
-  return buildBackup(validSnapshot(), "2.7.0-backup-restore", 2, now);
+  return buildBackup(validSnapshot(), "2.8.0-entry-time-selected-date", 2, now);
 }
 
 test("полный экспорт и импорт сохраняет значимые данные и правила повторов", () => {
@@ -66,12 +68,23 @@ test("JSON сохраняет русские символы и формируе�
   assert.equal(backupFileName(new Date(2026, 11, 12)), "masha-calendar-backup-2026-12-12.json");
 });
 
-test("экспорт нормализует старую задачу без поля метки", () => {
+test("экспорт и импорт нормализуют старую задачу без метки и времени", () => {
   const source = validSnapshot();
   delete source.entries[0].taskTagId;
-  const backup = buildBackup(source, "2.7.0-backup-restore", 2, now);
+  delete source.entries[0].startTime;
+  delete source.entries[0].endTime;
+  const backup = buildBackup(source, "2.8.0-entry-time-selected-date", 2, now);
   assert.equal(backup.data.entries[0].taskTagId, null);
+  assert.equal(backup.data.entries[0].startTime, "");
+  assert.equal(backup.data.entries[0].endTime, "");
   assert.doesNotThrow(() => parseAndValidateBackup(serializeBackup(backup), 2));
+
+  const oldBackup = validBackup();
+  delete oldBackup.data.entries[0].startTime;
+  delete oldBackup.data.entries[0].endTime;
+  const parsed = parseAndValidateBackup(JSON.stringify(oldBackup), 2);
+  assert.equal(parsed.data.entries[0].startTime, "");
+  assert.equal(parsed.data.entries[0].endTime, "");
 });
 
 test("счётчики описывают состав резервной копии", () => {
@@ -106,6 +119,17 @@ test("отсутствующий раздел и неверные типы от�
   const wrongType = validBackup();
   wrongType.data.accounts[0].value = "1";
   assert.throws(() => parseAndValidateBackup(JSON.stringify(wrongType), 2), /должно содержать число/);
+});
+
+test("неполный или обратный интервал времени отклоняется", () => {
+  const missingEnd = validBackup();
+  missingEnd.data.entries[0].endTime = "";
+  assert.throws(() => parseAndValidateBackup(JSON.stringify(missingEnd), 2), /и начало, и окончание/);
+
+  const reversed = validBackup();
+  reversed.data.entries[0].startTime = "12:00";
+  reversed.data.entries[0].endTime = "11:59";
+  assert.throws(() => parseAndValidateBackup(JSON.stringify(reversed), 2), /окончание должно быть позже/);
 });
 
 test("повторы идентификаторов и повреждённые ссылки отклоняются", () => {

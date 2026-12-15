@@ -93,7 +93,7 @@ function cacheElements() {
     "accountList", "financialCategoryGroups", "taskCategoryGroups", "taskTagList", "appVersion", "offlineStatus", "fatalError", "fatalErrorMessage", "retryButton",
     "detailDialog", "detailType", "detailTitle", "detailContent", "editEntryButton", "copyEntryButton",
     "deleteEntryButton", "entryDialog", "entryDialogEyebrow", "entryDialogTitle", "entryForm", "entryType",
-    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryCategoryLabel", "entryCategory", "taskTagField", "entryTaskTag", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
+    "entryTypeSegments", "entryTitle", "entryDate", "entryDateLabel", "entryStartTime", "entryEndTime", "entryCategoryLabel", "entryCategory", "taskTagField", "entryTaskTag", "financialFields", "accountField", "entryAccountLabel", "entryAccount", "entryAmount", "entryNote",
     "extraFieldGrid", "openNoteButton", "noteSummary", "openRepeatButton", "repeatSummary", "noteDialog",
     "noteDoneButton", "repeatDialog", "repeatDoneButton", "recurrenceError",
     "repeatBox", "repeatFrequency", "repeatIntervalField", "repeatInterval", "repeatIntervalUnit", "weekDaysField",
@@ -119,7 +119,7 @@ function bindEvents() {
   elements.resetFinanceAccountFilter.addEventListener("click", resetFinanceAccountFilter);
   elements.addForDayButton.addEventListener("click", () => openCreateForm(selectedDate, elements.addForDayButton));
   elements.showAllEntriesButton.addEventListener("click", () => { showAllUpcoming = !showAllUpcoming; renderSelectedDay(); });
-  elements.globalAddButton.addEventListener("click", () => openCreateForm(toDateString(new Date()), elements.globalAddButton));
+  elements.globalAddButton.addEventListener("click", () => openCreateForm(selectedDate, elements.globalAddButton));
   elements.retryButton.addEventListener("click", () => window.location.reload());
   elements.applyUpdateButton.addEventListener("click", applyWaitingUpdate);
   elements.closeFirstTip.addEventListener("click", () => dismissFirstTip());
@@ -233,7 +233,7 @@ function renderFinance() {
     <span>${escapeHtml(item.name)}</span><span class="expense-track"><i style="--bar-width:${Math.max(7, Math.round(item.value / max * 100))}%;--bar-color:var(--chart-${(index % 4) + 1})"></i></span><strong>${escapeHtml(formatMoney(item.value))}</strong>
   </div>`).join("");
 
-  const moneyItems = occurrences.filter((item) => item.type !== "task").sort((a, b) => a.displayDate.localeCompare(b.displayDate));
+  const moneyItems = occurrences.filter((item) => item.type !== "task").sort(compareOccurrences);
   elements.paymentCalendarEmpty.classList.toggle("is-hidden", moneyItems.length > 0);
   elements.paymentCalendarList.innerHTML = moneyItems.map((item) => {
     const date = parseLocalDate(item.displayDate);
@@ -242,6 +242,7 @@ function renderFinance() {
     const sign = item.type === "income" ? "+" : "−";
     const meta = [
       `${date.getDate()} ${new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date)}`,
+      formatTimeRange(item),
       categoryName(item.categoryId),
       item.isRecurring ? describeRecurrence(item.recurrence) : ""
     ].filter(Boolean).join(" · ");
@@ -499,7 +500,7 @@ function renderSelectedDay() {
   elements.showAllEntriesButton.textContent = showAllUpcoming ? "Свернуть" : "Все записи";
   const occurrences = monthOccurrences()
     .filter((item) => item.displayDate >= selectedDate && (item.type === "task" || item.type === "payment"))
-    .sort((a, b) => a.displayDate.localeCompare(b.displayDate));
+    .sort(compareOccurrences);
   const tasks = occurrences.filter((item) => item.type === "task");
   const payments = occurrences.filter((item) => item.type === "payment");
   const visibleTasks = showAllUpcoming ? tasks : tasks.slice(0, UPCOMING_PREVIEW_LIMIT);
@@ -514,7 +515,7 @@ function renderSelectedDay() {
 function renderUpcomingCard(occurrence) {
   const category = categoryName(occurrence.categoryId);
   const importantDate = isImportantDateOccurrence(occurrence);
-  const meta = [category, occurrence.isRecurring ? describeRecurrence(occurrence.recurrence) : ""].filter(Boolean).join(" · ");
+  const meta = [formatTimeRange(occurrence), category, occurrence.isRecurring ? describeRecurrence(occurrence.recurrence) : ""].filter(Boolean).join(" · ");
   const amount = occurrence.type === "task" ? "" : formatMoney(occurrence.amount);
   const date = parseLocalDate(occurrence.displayDate);
   return `<button class="entry-card reference-entry-card${importantDate ? " is-important-date" : ""}" type="button" data-occurrence-key="${escapeHtml(occurrence.occurrenceKey)}">
@@ -556,6 +557,7 @@ function openDetail(occurrence, opener) {
   elements.detailTitle.textContent = occurrence.title;
   const details = [
     ["Дата", formatLongDate(occurrence.displayDate)],
+    ...(formatTimeRange(occurrence) ? [["Время", formatTimeRange(occurrence)]] : []),
     [occurrence.type === "task" ? "Категория" : "Статья", categoryName(occurrence.categoryId) || "Не указана"],
     ...(occurrence.type === "task" && occurrence.taskTagId ? [["Метка", taskTagName(occurrence.taskTagId) || "Не указана"]] : []),
     ...(occurrence.type === "task" ? [] : [["Счёт", accountName(occurrence.accountId) || "Не указан"], ["Сумма", formatMoney(occurrence.amount)]]),
@@ -567,7 +569,7 @@ function openDetail(occurrence, opener) {
 }
 
 function openCreateForm(date, opener) {
-  const initial = { type: "task", title: "", date, categoryId: firstCategoryId("task"), taskTagId: "", accountId: "", amount: "", note: "", recurrence: normalizeRecurrence() };
+  const initial = { type: "task", title: "", date, startTime: "", endTime: "", categoryId: firstCategoryId("task"), taskTagId: "", accountId: "", amount: "", note: "", recurrence: normalizeRecurrence() };
   formContext = { mode: "create", scope: "single", original: null };
   populateForm(initial, "Добавить в календарь", "Новая запись", true);
   openDialog(elements.entryDialog, opener);
@@ -607,6 +609,8 @@ function populateForm(entry, eyebrow, title, allowRecurrence) {
   syncEntryModeButtons();
   elements.entryTitle.value = entry.title || "";
   elements.entryDate.value = entry.date || selectedDate;
+  elements.entryStartTime.value = entry.startTime || "";
+  elements.entryEndTime.value = entry.endTime || "";
   elements.entryNote.value = entry.note || "";
   elements.entryAmount.value = entry.type === "task" ? "" : (entry.amount ?? "");
   elements.repeatBox.classList.toggle("is-hidden", !allowRecurrence);
@@ -798,6 +802,11 @@ function validateForm() {
   if (!title) return invalid("Введите название записи.", elements.entryTitle);
   if (title.length > 100) return invalid("Название должно быть не длиннее 100 символов.", elements.entryTitle);
   if (!isDateString(elements.entryDate.value)) return invalid("Выберите дату.", elements.entryDate);
+  const startTime = elements.entryStartTime.value;
+  const endTime = elements.entryEndTime.value;
+  if ((startTime && !endTime) || (!startTime && endTime)) return invalid("Укажите и время начала, и время окончания.", startTime ? elements.entryEndTime : elements.entryStartTime);
+  if (startTime && (!isTimeString(startTime) || !isTimeString(endTime))) return invalid("Укажите время с точностью до минуты.", !isTimeString(startTime) ? elements.entryStartTime : elements.entryEndTime);
+  if (startTime && endTime <= startTime) return invalid("Время окончания должно быть позже времени начала.", elements.entryEndTime);
   if (!elements.entryCategory.value) return invalid(elements.entryType.value === "task" ? "Выберите категорию задачи." : "Выберите статью.", elements.entryCategory);
   if (elements.entryType.value !== "task") {
     if (!elements.entryAccount.value) return invalid("Выберите счёт.", elements.entryAccount);
@@ -818,6 +827,8 @@ function collectFormFields() {
     type,
     title: elements.entryTitle.value.trim(),
     date: elements.entryDate.value,
+    startTime: elements.entryStartTime.value,
+    endTime: elements.entryEndTime.value,
     categoryId: elements.entryCategory.value,
     taskTagId: type === "task" ? (elements.entryTaskTag.value || null) : null,
     accountId: type === "task" ? null : elements.entryAccount.value,
@@ -1150,6 +1161,19 @@ function firstCategoryId(type) {
   return snapshot.categories.find((item) => item.type === type)?.id || "";
 }
 function isImportantDateOccurrence(item) { return item.type === "task" && item.taskTagId === IMPORTANT_DATE_TAG_ID; }
+function compareOccurrences(a, b) {
+  return a.displayDate.localeCompare(b.displayDate)
+    || String(a.startTime || "").localeCompare(String(b.startTime || ""))
+    || String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+}
+function formatTimeRange(item) {
+  return isTimeString(item?.startTime) && isTimeString(item?.endTime) ? `${item.startTime}–${item.endTime}` : "";
+}
+function isTimeString(value) {
+  if (!/^\d{2}:\d{2}$/.test(String(value || ""))) return false;
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+}
 function compareAccounts(a, b) {
   const aIndex = ACCOUNT_ORDER.indexOf(a.id);
   const bIndex = ACCOUNT_ORDER.indexOf(b.id);

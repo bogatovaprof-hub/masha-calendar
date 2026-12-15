@@ -72,6 +72,25 @@ assert.equal(normalizeRecurrence({ frequency: "weekly", weekDays: [1, 1, 8, 3] }
 assert.match(describeRecurrence({ frequency: "weekly", interval: 1, weekDays: [1, 5] }), /пн, пт/);
 assert.equal(describeRecurrence({ frequency: "workdays", interval: 1 }), "Каждый рабочий день");
 
+const timeOrdered = expandEntries([
+  { ...entry("2027-01-15", { frequency: "none" }), id: "late", title: "Поздно", startTime: "18:30", endTime: "19:00" },
+  { ...entry("2027-01-15", { frequency: "none" }), id: "all-day", title: "Без времени", startTime: "", endTime: "" },
+  { ...entry("2027-01-15", { frequency: "none" }), id: "early", title: "Рано", startTime: "09:05", endTime: "09:45" }
+], [], "2027-01-15", "2027-01-15");
+assert.deepEqual(timeOrdered.map((item) => item.title), ["Без времени", "Рано", "Поздно"]);
+
+const timedSeries = {
+  ...entry("2027-01-15", { frequency: "daily", interval: 1, endMode: "count", endCount: 2 }),
+  id: "timed-series",
+  startTime: "09:05",
+  endTime: "09:45"
+};
+const timedOccurrences = expandEntries([timedSeries], [], "2027-01-15", "2027-01-16");
+assert.deepEqual(timedOccurrences.map((item) => [item.displayDate, item.startTime, item.endTime]), [
+  ["2027-01-15", "09:05", "09:45"],
+  ["2027-01-16", "09:05", "09:45"]
+]);
+
 const bulkEntries = Array.from({ length: 10000 }, (_, index) => ({
   id: `bulk-${index}`,
   type: "task",

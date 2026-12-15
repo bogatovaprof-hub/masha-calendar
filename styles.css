@@ -374,6 +374,9 @@ h2 { margin-bottom: 0; font-size: 1.15rem; letter-spacing: -.02em; }
 .entry-type-segments button.is-active { border-color: #dfb9c3; color: #9c4f60; background: #fae9ec; font-weight: 800; }
 .reference-field { margin-bottom: 11px; gap: 6px; font-size: .67rem; text-transform: uppercase; }
 .reference-field input, .reference-field select { min-height: 52px; border-color: var(--line); border-radius: 14px; font-size: .88rem; text-transform: none; }
+.time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.time-fields .reference-field { min-width: 0; }
+.time-fields input { min-width: 0; padding-inline: 9px; }
 .amount-input-wrap { position: relative; }
 .amount-input-wrap input { padding-right: 42px; font-size: 1.45rem; font-weight: 850; }
 .amount-input-wrap b { position: absolute; top: 50%; right: 16px; transform: translateY(-50%); font-size: 1.25rem; }
@@ -395,6 +398,7 @@ h2 { margin-bottom: 0; font-size: 1.15rem; letter-spacing: -.02em; }
   .entry-type-segments { margin-bottom: 9px; }
   .reference-field { margin-bottom: 7px; }
   .reference-field input, .reference-field select { min-height: 44px; }
+  .time-fields { gap: 7px; }
   .extra-field-button { min-height: 48px; }
 }
 

@@ -71,6 +71,7 @@ export function expandEntries(entries, exceptions, rangeStart, rangeEnd) {
 
   return result.sort((a, b) => (
     a.displayDate.localeCompare(b.displayDate)
+    || String(a.startTime || "").localeCompare(String(b.startTime || ""))
     || String(a.createdAt || "").localeCompare(String(b.createdAt || ""))
     || compareText(String(a.title || ""), String(b.title || ""))
   ));

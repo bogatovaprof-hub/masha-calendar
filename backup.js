@@ -16,11 +16,7 @@ const RECURRENCE_FREQUENCIES = new Set(["none", "daily", "workdays", "weekly", "
 const RECURRENCE_END_MODES = new Set(["never", "date", "count"]);
 
 export function buildBackup(snapshot, appVersion, schemaVersion, exportedAt = new Date().toISOString()) {
-  const data = Object.fromEntries(DATA_KEYS.map((key) => [key, cloneJson(snapshot[key] || [])]));
-  data.entries = data.entries.map(normalizeExportedEntry);
-  data.seriesExceptions = data.seriesExceptions.map((item) => (
-    item.action === "modify" && item.data ? { ...item, data: normalizeExportedEntry(item.data) } : item
-  ));
+  const data = normalizeBackupData(Object.fromEntries(DATA_KEYS.map((key) => [key, cloneJson(snapshot[key] || [])])));
   return {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
@@ -59,18 +55,19 @@ export function parseAndValidateBackup(text, supportedSchemaVersion) {
   for (const key of DATA_KEYS) {
     if (!Array.isArray(backup.data[key])) throw new Error(`Раздел «${key}» отсутствует или имеет неверный тип.`);
   }
+  const data = normalizeBackupData(backup.data);
 
-  validateAccounts(backup.data.accounts);
-  validateCategories(backup.data.categories);
-  validateTaskTags(backup.data.taskTags);
-  validateEntries(backup.data.entries, "запись");
-  validateExceptions(backup.data.seriesExceptions);
-  validateSettings(backup.data.settings);
-  validateReferences(backup.data);
+  validateAccounts(data.accounts);
+  validateCategories(data.categories);
+  validateTaskTags(data.taskTags);
+  validateEntries(data.entries, "запись");
+  validateExceptions(data.seriesExceptions);
+  validateSettings(data.settings);
+  validateReferences(data);
 
   return {
-    backup: cloneJson(backup),
-    data: Object.fromEntries(DATA_KEYS.map((key) => [key, cloneJson(backup.data[key])]))
+    backup: { ...cloneJson(backup), data: cloneJson(data) },
+    data: cloneJson(data)
   };
 }
 
@@ -133,6 +130,7 @@ function validateEntry(item, label) {
   if (!ENTRY_TYPES.has(item.type)) throw new Error(`У ${label} указан неизвестный тип.`);
   assertString(item.title, `название: ${label}`);
   assertDateString(item.date, `дата: ${label}`);
+  validateTimeRange(item.startTime, item.endTime, label);
   assertId(item.categoryId, `статья: ${label}`);
   assertNullableId(item.taskTagId, `метка: ${label}`);
   assertNullableId(item.accountId, `счёт: ${label}`);
@@ -252,6 +250,20 @@ function assertIsoDate(value, label) {
   if (typeof value !== "string" || Number.isNaN(Date.parse(value))) throw new Error(`Поле «${label}» содержит неверную дату.`);
 }
 
+function validateTimeRange(startTime, endTime, label) {
+  if (typeof startTime !== "string" || typeof endTime !== "string") throw new Error(`У ${label} неверный тип времени.`);
+  if (Boolean(startTime) !== Boolean(endTime)) throw new Error(`У ${label} должны быть указаны и начало, и окончание.`);
+  if (!startTime) return;
+  if (!isTimeString(startTime) || !isTimeString(endTime)) throw new Error(`У ${label} время должно быть указано в формате ЧЧ:ММ.`);
+  if (endTime <= startTime) throw new Error(`У ${label} окончание должно быть позже начала.`);
+}
+
+function isTimeString(value) {
+  if (!/^\d{2}:\d{2}$/.test(value)) return false;
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+}
+
 function assertTimestamps(item) {
   assertIsoDate(item.createdAt, "дата создания");
   assertIsoDate(item.updatedAt, "дата изменения");
@@ -261,10 +273,21 @@ function cloneJson(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function normalizeBackupData(value) {
+  const data = Object.fromEntries(DATA_KEYS.map((key) => [key, cloneJson(value[key] || [])]));
+  data.entries = data.entries.map(normalizeExportedEntry);
+  data.seriesExceptions = data.seriesExceptions.map((item) => (
+    item.action === "modify" && item.data ? { ...item, data: normalizeExportedEntry(item.data) } : item
+  ));
+  return data;
+}
+
 function normalizeExportedEntry(item) {
   return {
     ...item,
     seriesId: item.seriesId ?? null,
+    startTime: item.startTime ?? "",
+    endTime: item.endTime ?? "",
     taskTagId: item.taskTagId ?? null,
     accountId: item.accountId ?? null,
     amount: item.amount ?? null,

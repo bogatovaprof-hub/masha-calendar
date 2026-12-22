@@ -1262,7 +1262,7 @@ function settingValue(key, fallback = "") {
 }
 
 function currentProfileName() {
-  return normalizeProfileName(settingValue(PROFILE_NAME_KEY, "")) || "Маша";
+  return normalizeProfileName(settingValue(PROFILE_NAME_KEY, "")) || "Пользователь";
 }
 
 function isValidProfileName(value) {

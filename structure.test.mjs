@@ -8,6 +8,37 @@ test("HTML не содержит повторных id", () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
+test("личное название и изображение предпросмотра заданы во всех метаданных", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("./manifest.webmanifest", import.meta.url), "utf8"));
+  assert.match(html, /<title>Мой личный календарь<\/title>/);
+  assert.match(html, /name="apple-mobile-web-app-title" content="Мой календарь"/);
+  assert.match(html, /property="og:title" content="Мой личный календарь"/);
+  assert.match(html, /property="og:image" content="https:\/\/bogatova-cfo\.ru\/mini-calendar\/calendar-preview\.png"/);
+  assert.equal(existsSync(new URL("./calendar-preview.png", import.meta.url)), true);
+  assert.equal(manifest.name, "Мой личный календарь");
+  assert.equal(manifest.short_name, "Мой календарь");
+  const worker = readFileSync(new URL("./service-worker.js", import.meta.url), "utf8");
+  assert.doesNotMatch(worker, /calendar-preview\.png/);
+});
+
+test("иконки iPhone и PWA имеют нужные размеры и безопасный цельный фон", () => {
+  const sizes = [
+    ["apple-touch-icon.png", 180],
+    ["icon-192.png", 192],
+    ["icon-512.png", 512]
+  ];
+  for (const [file, expected] of sizes) {
+    const png = readFileSync(new URL(`./${file}`, import.meta.url));
+    assert.equal(png.toString("ascii", 1, 4), "PNG", `${file}: неверный формат`);
+    assert.equal(png.readUInt32BE(16), expected, `${file}: неверная ширина`);
+    assert.equal(png.readUInt32BE(20), expected, `${file}: неверная высота`);
+  }
+  const svg = readFileSync(new URL("./icon.svg", import.meta.url), "utf8");
+  assert.match(svg, /<rect width="512" height="512" fill="#76556f"\/>/);
+  assert.doesNotMatch(svg, /<rect width="512" height="512" rx=/);
+});
+
 test("офлайн-оболочка содержит все исполняемые модули", () => {
   const worker = readFileSync(new URL("./service-worker.js", import.meta.url), "utf8");
   for (const file of ["app.js", "db.js", "backup.js", "finance.js", "profile.js", "recurrence.js"]) {

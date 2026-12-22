@@ -22,7 +22,7 @@ function validSnapshot() {
     taskTags: [{ id: "tag-important", name: "Важная дата", marker: "★", system: true, createdAt: now, updatedAt: now }],
     entries: [
       {
-        id: "entry-task", seriesId: null, type: "task", title: "День рождения Маши", date: "2026-12-12",
+        id: "entry-task", seriesId: null, type: "task", title: "День рождения Анны", date: "2026-12-12",
         startTime: "10:05", endTime: "11:40",
         categoryId: "category-task", taskTagId: "tag-important", accountId: null, amount: null, note: "Позвонить маме",
         recurrence: { frequency: "none", interval: 1, weekDays: [], monthMode: "dayOfMonth", endMode: "never", endDate: "", endCount: null },
@@ -68,7 +68,7 @@ test("полный экспорт и импорт сохраняет значи�
 
 test("JSON сохраняет русские символы и формирует понятное имя файла", () => {
   const text = serializeBackup(validBackup());
-  assert.match(text, /День рождения Маши/);
+  assert.match(text, /День рождения Анны/);
   assert.match(text, /Позвонить маме/);
   assert.equal(backupFileName(new Date(2026, 11, 12)), "masha-calendar-backup-2026-12-12.json");
 });

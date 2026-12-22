@@ -23,7 +23,7 @@ test("приветствие соответствует локальному ч�
 
 test("имя профиля нормализуется, а буква формируется из первого символа", () => {
   assert.equal(normalizeProfileName("  Анна   Мария  "), "Анна Мария");
-  assert.equal(profileInitial("маша"), "М");
+  assert.equal(profileInitial("анна"), "А");
   assert.equal(profileInitial(""), "Я");
 });
 

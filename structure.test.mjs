@@ -39,6 +39,14 @@ test("иконки iPhone и PWA имеют нужные размеры и бе�
   assert.doesNotMatch(svg, /<rect width="512" height="512" rx=/);
 });
 
+test("мобильные поля не вызывают автоматическое увеличение iOS", () => {
+  const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+  assert.match(css, /-webkit-text-size-adjust:\s*100%/);
+  assert.match(css, /\.field input, \.field select, \.field textarea\s*\{[^}]*font-size:\s*1rem/s);
+  assert.match(css, /\.reference-field input, \.reference-field select\s*\{[^}]*font-size:\s*1rem/s);
+  assert.match(css, /\.entry-screen\s*\{[^}]*width:\s*100%[^}]*max-width:\s*520px/s);
+});
+
 test("офлайн-оболочка содержит все исполняемые модули", () => {
   const worker = readFileSync(new URL("./service-worker.js", import.meta.url), "utf8");
   for (const file of ["app.js", "db.js", "backup.js", "finance.js", "profile.js", "recurrence.js"]) {

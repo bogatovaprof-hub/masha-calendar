@@ -54,7 +54,7 @@ html[data-theme="olive"] {
 
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; overflow: hidden; }
-html { background: var(--canvas); }
+html { background: var(--canvas); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; color: var(--ink); background: var(--canvas); }
 html.modal-open, body.modal-open { overflow: hidden; }
 button { font: inherit; cursor: pointer; }
@@ -276,7 +276,7 @@ body.profile-pending .app-shell { visibility: hidden; }
 .entry-form { min-height: 0; display: flex; flex-direction: column; }
 .form-body { padding: 14px 16px 8px; overflow: visible; }
 .field { margin-bottom: 14px; display: grid; gap: 7px; color: var(--ink); font-size: .88rem; font-weight: 750; }
-.field input, .field select, .field textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #d8ccd4; border-radius: 13px; color: var(--ink); background: white; font: inherit; font-weight: 400; }
+.field input, .field select, .field textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #d8ccd4; border-radius: 13px; color: var(--ink); background: white; font: inherit; font-size: 1rem; font-weight: 400; }
 .field textarea { min-height: 88px; resize: vertical; }
 .field small { color: var(--muted); font-size: .75rem; font-weight: 400; }
 .financial-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, .7fr); gap: 10px; }
@@ -433,20 +433,20 @@ body.profile-pending .app-shell { visibility: hidden; }
 .payment-row > b.is-payment { color: #8d6a25; background: #fff5d8; }
 .finance-empty { margin: 0; padding: 18px 4px; color: var(--muted); font-size: .78rem; text-align: center; }
 
-.entry-screen { width: min(100%, 520px); height: 100dvh; max-height: 100dvh; margin: auto; border-radius: 0; box-shadow: none; }
+.entry-screen { width: 100%; min-width: 0; max-width: 520px; height: 100dvh; max-height: 100dvh; margin: auto; border-radius: 0; box-shadow: none; }
 .entry-screen::backdrop { background: var(--paper); backdrop-filter: none; }
-.entry-screen .modal-card { height: 100dvh; max-height: 100dvh; border-radius: 0; }
+.entry-screen .modal-card { width: 100%; min-width: 0; height: 100dvh; max-height: 100dvh; border-radius: 0; }
 .entry-screen-header { min-height: 78px; padding: max(14px, env(safe-area-inset-top)) 15px 10px; display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: start; gap: 8px; border-bottom: 0; }
 .entry-screen-header h2 { margin: 1px 0 0; font-size: 1.32rem; }
 .entry-back { width: 32px; height: 42px; border: 0; color: var(--ink); background: transparent; font-size: 1.6rem; line-height: 1; }
 .entry-done { min-height: 42px; padding: 0 15px; border: 0; border-radius: 14px; color: white; background: var(--plum); font-weight: 800; }
-.entry-screen .entry-form { flex: 1 1 auto; overflow: hidden; }
-.entry-screen .form-body { height: 100%; padding: 4px 17px 18px; overflow: hidden; }
+.entry-screen .entry-form { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.entry-screen .form-body { width: 100%; min-width: 0; height: 100%; padding: 4px 17px 18px; overflow: hidden; }
 .entry-type-segments { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; margin-bottom: 15px; }
 .entry-type-segments button { min-height: 42px; padding: 0 7px; border: 1px solid transparent; border-radius: 14px; color: #766e7b; background: #f5f1f3; font-size: .75rem; }
 .entry-type-segments button.is-active { border-color: #dfb9c3; color: #9c4f60; background: #fae9ec; font-weight: 800; }
 .reference-field { margin-bottom: 11px; gap: 6px; font-size: .67rem; text-transform: uppercase; }
-.reference-field input, .reference-field select { min-height: 52px; border-color: var(--line); border-radius: 14px; font-size: .88rem; text-transform: none; }
+.reference-field input, .reference-field select { min-height: 52px; border-color: var(--line); border-radius: 14px; font-size: 1rem; text-transform: none; }
 .time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .time-fields .reference-field { min-width: 0; }
 .time-fields input { min-width: 0; padding-inline: 9px; }
